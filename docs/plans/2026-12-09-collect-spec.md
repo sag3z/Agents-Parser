@@ -10,10 +10,11 @@
 
 ## Точные файлы (только эти)
 
-- `agents_parser/collect.py`
+- `agents_parser/collect.py` — экспонирует `run(conn, seed_file, limit=None, ...) -> dict` и `register(subparsers)` для integrate (в этой задаче register ничем не вызывается, кроме теста существования)
 - `agents_parser/seeds_default.txt` — затравка из first-source-research (данные пакета)
 - `tests/test_collect.py` (+ свои фикстуры HTML в `tests/fixtures/`, имена с префиксом collect_)
-- правка `agents_parser/cli.py` — ТОЛЬКО подключение команды collect вместо заглушки, чужое не менять
+
+**`agents_parser/cli.py` НЕ трогать** — общий файл исключён из всех параллельных постановок (дефект P1-1 первого ревью score-export); команды подключает integrate.
 
 Файлы core (`db.py`, `norm.py`, `fetch.py`) использовать как есть, не править. Нужен другой интерфейс — вопрос оркестратору, не обходить.
 
