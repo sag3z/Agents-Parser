@@ -44,7 +44,7 @@ docs/runbooks/          # как запускать команды (для вл�
 ## Декомпозиция на задачи (границы файлов строго разнесены)
 
 1. **recon** (в работе): формат t.me/каталогов → устройство сборщика. Файл: только docs/plans/2026-12-09-recon-tme-format.md.
-2. **core**: `db.py`, `norm.py`, `fetch.py`, `cli.py`-скелет, `tests/test_*.py` свои, `data/` в .gitignore, скелет runbook. Не трогает collect/channel/extract/score/export.
+2. **core**: `db.py`, `norm.py`, `fetch.py`, `cli.py`-скелет, `tests/test_*.py` свои, `data/` в .gitignore. Не трогает collect/channel/extract/score/export; runbook целиком в integrate.
 3. **collect** (после core и recon): `collect.py` + свои тесты. Вход: ключевые слова и затравки из first-source-research; источник кандидатов — каталоги/связанные ссылки.
 4. **channel-parse** (после core и recon, параллельно с collect): `channel.py`, `extract.py` + свои тесты. Парсинг страниц каналов, извлечение mentions/ссылок/ключевых слов из постов.
 5. **score-export** (после core; параллельно): `score.py`, `export.py` + свои тесты.
