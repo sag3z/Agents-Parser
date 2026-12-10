@@ -40,3 +40,23 @@ Integrate-spec требует ask «go?» перед живым прогоном
 ### X-2 — точная правка в collect-spec
 
 Строку «через norm.extract_tme_links/classify» заменить на «через norm.extract_tme_links (и поле syntax каждого TmeLink — см. core-spec v2.1 §2)».
+
+
+## Волна r1–r4 (10.12, ночь) — вердикт r4 integrate v2: BLOCK
+
+Решения оркестратора по замечаниям r4 (внесены в integrate-spec v3):
+
+- **R4-1 (P1, процедурный):** само-ответ оркестратора на «go?» живого прогона запрещён — противоречит orch-live-test/orca-team/owner-decisions. Фаза 2 выведена из объёма integrate полностью: живой прогон — утренняя процедура с владельцем по полной процедуре orch-live-test (gate-create, владелец доступен). Параметры процедуры готовы в integrate-spec § «После задачи». Владельцу утром — одно слово «go».
+- **R4-2 (P2):** fixtures int_*.html добавлены в границы integrate.
+- **R4-3 (P2):** контракт register/seam определён точно (integrate § «Стыки версий»): register(subparsers) без побочных эффектов, set_defaults; module-level transport_factory/sleeper_factory в collect и channel; сквозной тест in-process cli.main с monkeypatch seams. Согласованные поправки в модульные постановки — список A ниже.
+- **R4-4 (P2):** max_pages добавлен в сигнатуру run_parse — поправка A1 в channel-spec.
+- **R4-5 (P2):** оракулы усилены непустыми порогами (posts≥3, leads≥2, lead_hits>0, строки CSV == count(*) и >0) — содержание фикстур специфицировано.
+- **R4-6 (P2):** живые критерии операционализированы (seed_pages_ok/candidates_total точные определения, redirect-подмножество затравки исключено из знаменателя) — в утренней процедуре.
+- **R4-7 (P3):** in-process cli.main зафиксирован; отсутствующий seed-file/битая БД/неположительные лимиты — поведение определено; живой повтор допускает новые посты (критерий — отсутствие дублей).
+
+## Список A — согласованные поправки в модульные постановки (применить в фикс-раунде после вердиктов r1–r3, одним коммитом с остальными правками)
+
+- **A1 channel-spec:** сигнатура `run_parse(conn, fetcher, source_limit=None, max_pages=1)`; pagination в пределах max_pages. Модуль экспонирует `transport_factory`/`sleeper_factory` (None по умолчанию) — CLI-обработчик создаёт Fetcher через них. `register(subparsers)`: подкоманда `parse` с `--limit`/`--max-pages`/`--db-path`, set_defaults на обработчик, без побочных эффектов.
+- **A2 collect-spec:** модуль экспонирует `transport_factory`/`sleeper_factory` аналогично; `register(subparsers)`: подкоманда `collect` с `--seed-file`/`--limit`/`--db-path`, set_defaults, без побочных эффектов.
+- **A3 score-export-spec:** `register(subparsers)`: подкоманды `score` и `export` (--out-dir/--db-path), set_defaults, без побочных эффектов. Проверить: CASH_KEYWORDS импортируется из extract (уже в v3 — сверить формулировку).
+- **A4 channel-spec (extract):** `extract` модуль экспонирует register с подкомандой `extract` аналогично (либо register живёт в channel.py рядом — точное размещение: channel.py регистрирует parse, extract.py регистрирует extract — зафиксировать).
