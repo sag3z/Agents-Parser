@@ -34,6 +34,7 @@
 ## Контракт extract.py — детерминированный
 
 - `extract_leads(text: str) -> list[LeadCand]` — чистая функция. `LeadCand` dataclass: `type, handle, url, key, keywords, geo_tags, strength, context`.
+- **Конструкция key (v2.1, по core v2.3):** для syntax username_link/post_link — `u:<username lowercase>`; для invite — `i:<hash как есть, case-sensitive>`. Тип в key НЕ входит: один контакт = один лид независимо от контекстной классификации в разных постах (upgrade type монотонный — контракт core). post_link-ссылка на канал и username_link того же канала — один и тот же key (лид один, хитов несколько).
 - **Извлечение контактов:** все `extract_tme_links` из текста. Вход — всегда plain text поста по контракту `text` выше (v2.1: hrefs уже дописаны channel.py в текст поста токенами, HTML в extract не приходит вообще — ни regex по href, ни strip тегов в extract не нужны).
 - **Классификация типа (детерминированная, в порядке применения):** syntax=invite → `invite`; username оканчивается на `bot` → `bot`; рядом (в пределах окна 120 символов в любую сторону от конца контакта) есть слово `канал`/`channel`/`subscribe`/`подпис` → `channel`; ключевых слов рядом нет вообще → контакт НЕ становится лидом (отсев шума: лид = контакт + хотя бы одно ключевое слово CASH_KEYWORDS в окне); иначе → `link`. user — только для явного контекста «писать/контакт/pm/лс» в окне.
 - **strength** = число РАЗНЫХ сработавших CASH_KEYWORDS в окне (int 0..len), плюс 1 если есть geo-тег в тексте поста; диапазон и формула — в тестах.
@@ -43,7 +44,7 @@
 - Несколько контактов в одном тексте — каждый свой LeadCand с собственным окном.
 - Эмодзи/RTL/HTML-сущности — не падают; сущности декодируются (`html.unescape`) перед матчингом (тест с `&amp;` и RTL-меткой).
 
-- `run_extract(conn) -> dict`: читает ВСЕ посты из БД и описания источников; для каждого текста — extract_leads; для кандидата: upsert_lead (core v2.1, с context), затем insert_lead_hit с `post_key=str(post_id)` (для описаний — `post_key='desc'`). **Идемпотентность — инвариант стыка:** повторный run_extract на той же БД не меняет НИЧЕГО (mentions не растут, хитов не прибавляется, keywords не дублируются) — контрпример в интеграционном тесте. Возврат `{'leads_new': int, 'hits_new': int, 'texts_processed': int}`.
+- `run_extract(conn) -> dict`: читает ВСЕ посты из БД и описания источников; для каждого текста — extract_leads; для кандидата: upsert_lead (core v2.3, с context и type-upgrade), затем insert_lead_hit с `post_key=str(post_id)` (для описаний — `post_key='desc'`). **Идемпотентность — инвариант стыка:** повторный run_extract на той же БД не меняет НИЧЕГО (mentions не растут, хитов не прибавляется, keywords не дублируются) — контрпример в интеграционном тесте. Возврат `{'leads_new': int, 'hits_new': int, 'texts_processed': int}`.
 - **first_source_id** — source_id поста, где лид встретился впервые (upsert сам сохраняет первый по контракту core).
 - **Forwarded-контент:** если recon показал, что forwarded-посты размечены отдельно — источник пересылки (канал-оригинал) извлекается как кандидат syntax username_link и записывается В LEADS как остальные контакты (НЕ в sources — sources наполняет только collect; задокументированная граница сущностей). Если разметки нет — не реализовывать, записать в отчёт.
 
