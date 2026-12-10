@@ -1,6 +1,6 @@
 Ты — независимый reviewer результата задачи channel в проекте Agents-Parser. Прочти обязательно: AGENTS.md, .claude/skills/orch-review/SKILL.md (или .agents/skills/), затем постановку docs/plans/2026-12-09-channel-spec.md — это контракт, по которому проверяешь. Дополнительный авторитетный контекст: docs/plans/2026-12-09-core-spec.md (контракты db/norm/fetch, на которые модуль опирается) и docs/plans/2026-12-10-recon-ext-selectors.md (факты разметки — для channel обязательно, для collect по части TLGRM).
 
-ОБЪЕКТ РЕВЬЮ: ветка origin/feat/channel-devin, закреплённый SHA <SHA из worker_done> (дифф против точки ветки от main — уточни git merge-base). Читай через git show/git diff из основного checkout — НЕ переключай ветки, НЕ меняй файлы, ничего не запускай кроме git-команд чтения. Ты только читаешь.
+ОБЪЕКТ РЕВЬЮ: ветка origin/feat/channel-devin, закреплённый SHA 7cc39e6443639c8b2f567b9b935a5cd69d45fc1b (дифф против точки ветки от main — уточни git merge-base). Читай через git show/git diff из основного checkout — НЕ переключай ветки, НЕ меняй файлы, ничего не запускай кроме git-команд чтения. Ты только читаешь.
 
 Заявленная evidence исполнителя (pytest зелёный) уже перепроверена оркестратором свежим запуском на этом SHA. Твоя работа — адверсариальная проверка СООТВЕТСТВИЯ КОНТРАКТАМ постановки:
 
