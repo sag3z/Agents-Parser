@@ -17,19 +17,14 @@
 - **Продукт:** описан владельцем 09.12 — поиск агентов-кассиров для casino (парсинг TG/Discord в базу лидов, позже outreach-бот). `TZ.md` рабочая версия, `ROADMAP.md` — этап 2 в работе. Стек: Python + Telethon + SQLite; TG-аккаунт владельца (вирт. номер) — для этапа с аккаунтом, этап 2 безаккаунтный.
 - **Окружение для тестов:** Windows-ПК владельца; команды полного теста пока нет (AGENTS §5).
 
-## 2. Сейчас (10.12.2026, ~04:35, ночная автономная смена)
+## 2. Сейчас (10.12.2026, ~04:00, ночная автономная смена)
 
-- **Run ночи:** `run_392bb38df42a`. Все постановки переписаны после волн BLOCK: core v2.3, collect v2, channel v2.1, score-export v3, integrate v2. Мои перекрёстные находки X-1..X-3 применены (`docs/plans/2026-12-10-cross-spec-findings.md`).
-- **Идёт финальная волна — 4 spec-review параллельно** (все свежие сессии в main):
-  - core v2.3 — task_aa06854a72fc, ctx_c9e353fa5112, term_ef0db42a
-  - channel v2.1 — task_c90f2950ca04, ctx_488f17b98ba6, term_1bb13ae9
-  - collect v2 + score v3 — task_d1b19f4db5f7, ctx_8c55e6611918, term_ae41f1ee (вердикт раздельно)
-  - integrate v2 — task_a8e4e8519e67, ctx_7f1419635ea2, term_a4972de9
-- **Идёт пробник селекторов:** recon-ext task_a7f5b9e06818, ctx_3a5040a1c1a9, term_ed04e14f, ветка recon/ext-selectors → `docs/plans/2026-12-10-recon-ext-selectors.md` (зависимость channel-spec).
-- **После вердиктов:** точечные правки (если будут) → PASS открывает исполнителя core (worktree core-devin, ветка feat/core-devin) → параллельные исполнители collect/channel/score после принятия core → integrate фазы 1-2.
-- **Ключевые решения ночи:** key лида без типа (u:/i:), tg:// точный разбор по официальной документации, transport с headers+2 таймаута, SERVICE_WORDS точный список, None-семантика upsert, depth-0 collect, hrefs в text поста (extract без HTML), живой прогон integrate — записанное пропорциональное решение оркестратора (integrate-spec фаза 2, владелец может отменить).
-- **Затравка:** 35 реальных ссылок экосистемы MobCash/1xBet восстановлены из транскрипта — раздел Seed-юзернеймы в first-source-research.
-- **Git main:** f8c1ae6.
+- **Run ночи:** `run_392bb38df42a`. main: a22c270+. Все постановки прошли ревью-волну r1–r4, вердикты BLOCK без P1, правки внесены: core v2.4 (oauth/newbot, tg-resolve params, транзакционная дисциплина — write-функции core коммитят сами, busy_timeout, loopback-тесты enforce), collect (двухпутевой разбор затравки, tlgrm tuple-счётчики, точные skipped, seams/register), score-export (ExportError, freshness valid-only, NULL desc, register), integrate v3 (живой прогон ВЫВЕДЕН из ночи — утренняя процедура с владельцем по orch-live-test, само-ответ запрещён решением по вердикту r4).
+- **Идут перепроверки дельт** (follow-up к тем же reviewer — механика send --to dispatch работает, readiness через awaiting_agent): core — ctx_66b3a4da4eea (task_f58096541003, term_ef0db42a); collect+score — follow-up к ctx_8c55e6611918 (term_ae41f1ee). channel: r2-reviewer зависал на API-retries 1.5ч, прерван вручную (orca terminal send --interrupt), нуджом отправлен писать отчёт — жду worker_done, потом правки + его же перепроверка.
+- **Уроки ночи:** (1) `--all` флаг orca check перечитывает consumed-почту; (2) follow-up в тот же dispatch — штатный путь «исправления ему же»; (3) «Thinking» часами = скорее Connection failed, читать терминал внимательно; (4) heredoc больших русских текстов ломается — write tool.
+- **После PASS дельт:** исполнитель core (worktree core-devin, ветка feat/core-devin, runbook docs/plans/2026-12-10-impl-runbook.md). Строго серийно: core → принятие → параллельно collect/channel/score → integrate. Параллельный запуск до принятия core ЗАПРЕЩЁН правилом «не зависят от непринятого результата».
+- **Ключевые контракты:** transport=callable(url,*,connect_timeout,read_timeout,max_bytes,user_agent)->(status,headers,body); FetchResult(status,body,outcome,error,location); outcomes ok/http_error/network_error/refused_blocked/refused_budget/captcha/redirect; синтетические отказы пишут fetch_log но не едят бюджет; seams transport_factory/sleeper_factory в collect+channel; register(subparsers) без побочных эффектов; key лида u:/i:; CASH_KEYWORDS в extract.py.
+- **Утром владельцу:** живой прогон — одно слово «go» (параметры в integrate-spec §После задачи); вопрос квоты Devin (Max 6% display); сводка принятых решений.
 
 ## 3. Обязательства перед владельцем
 
