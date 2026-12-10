@@ -22,3 +22,15 @@
 ## Рекомендация исполнителя (принята оркестратором в ROADMAP)
 
 Не писать сразу «парсер всего интернета»: собрать 20–50 seed-источников в TG, вручную проверить 5–10 живых, выделить действующих кассиров, потом автоматизировать расширение.
+
+
+## Seed-юзернеймы (восстановлены оркестратором 10.12 из транскрипта той же сессии)
+
+Сырые t.me-ссылки, которые исполнитель реально встретил при живой разведке. НЕ верифицированы — затравка для collect, проверка — работа пайплайна. Invite-хеши (`t.me/+...`) намерено исключены (access-capability, не для git); личные хэндлы людей (`mobcash_alexandra`, `MobCash_managers`, `Theking76589`) в затравку не включены — всплывут как лиды при парсинге каналов.
+
+**Каналы/группы экосистемы MobCash/1xBet:**
+`mobcashchannel` (основной канал MobCash), `mobcash1xcasino_eng`, `MobCash1xCasino_Pak`, `MobCash_BetandYou`, `xbetagents`, `xbetretailteame`, `xbetretailteme`, `become1xbetagentnepalofficial`, `bettogether1xbetagent`, `become_aagent`, `betmobcashagents`, `winwinbet_agents`, `winzircommunity`, `plerix_et`
+
+**Конкуренты/смежные программы:** `coldbet_official`, `azimutbetagent`, `MCWsales`, `gogoichancy_channel` (Ichancy), `agent22bet`
+
+**Боты-кассиры/агентские боты (портрет целевого сервиса):** `Agent_22Bet_bot`, `MobCash1xBetMongoliaBot`, `Mobcash_devbot`, `mobcashlatamdeeev_bot`, `onexphcashier_bot`, `coldBetAgentsBot`, `YasserMagdy1xbetbot`, `Dragon_ball777_bot`
