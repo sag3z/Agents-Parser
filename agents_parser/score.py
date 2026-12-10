@@ -15,35 +15,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from .db import connect
+from .extract import CASH_KEYWORDS
 from .norm import match_keywords
-
-
-CASH_KEYWORDS = (
-    "mobcash",
-    "cash agent",
-    "cash agents",
-    "payment agent",
-    "payment agents",
-    "cashier",
-    "cashiers",
-    "кассир",
-    "кассиры",
-    "касса",
-    "депозит",
-    "депозиты",
-    "вывод",
-    "выводы",
-    "пополнение",
-    "пополнения",
-    "выплата",
-    "выплаты",
-    "deposit",
-    "deposits",
-    "withdrawal",
-    "withdrawals",
-    "p2p",
-    "agent program",
-)
 
 _ASIA_GEO_TAGS = frozenset({"gcash", "bkash", "nagad", "upi"})
 _LATAM_GEO_TAGS = frozenset({"pix"})
