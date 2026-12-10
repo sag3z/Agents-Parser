@@ -1,13 +1,13 @@
 # Постановка: score-export — скоринг лидов/источников и CSV-экспорт
 
-**Версия 2 — переписана после spec-review 09–10.12 (BLOCK): закрыты общий файл cli.py, источник контекста, защита разметки, точные формулы, гео-контракт, CSV injection, экспортные края, предел попыток.**
+**Версия 2 — переписана после первого spec-review (BLOCK); версия 3 (10.12) — после второго: усилен CSV injection (whitespace/full-width), первоисточник в leads.csv, унифицирован CASH_KEYWORDS, точные контракты run/экспорта, P3-края.**
 **Уровень:** L2 (новая локальная логика, пользовательский формат; сети, ключей и опасных вызовов ОС нет). **Блокировка:** продукт.
 **Исполнитель:** Devin `swe-2-1-max`, ветка `feat/score-devin`, worktree `score-devin`. Один writer.
-**Читать до начала:** `AGENTS.md`, `.claude/skills/orch-executor/SKILL.md`, `docs/plans/2026-12-09-architecture.md`, **`docs/plans/2026-12-09-core-spec.md` (v2 — контракты БД, обязателен)**, `docs/plans/2026-12-09-first-source-research.md`.
+**Читать до начала:** `AGENTS.md`, `.claude/skills/orch-executor/SKILL.md`, `docs/plans/2026-12-09-architecture.md`, **`docs/plans/2026-12-09-core-spec.md` (v2.1 — контракты БД и lead_hits, обязателен)**, `docs/plans/2026-12-09-first-source-research.md`.
 
 ## Цельный результат
 
-Модуль `agents_parser/score.py` с функцией `run(conn, reference_time) -> dict` пересчитывает score источников и лидов по точным формулам ниже — идемпотентно и детерминированно при одинаковых входах. Модуль `agents_parser/export.py` с функцией `run(conn, out_dir) -> dict` пишет `sources.csv` и `leads.csv` с точными колонками ниже. pytest зелёный. CLI-подключение — НЕ в этой задаче (см. про cli.py).
+Модуль `agents_parser/score.py` с функцией `run_score(conn, reference_time) -> dict` и модуль `agents_parser/export.py` с функцией `run_export(conn, out_dir) -> dict` по точным контрактам ниже. pytest зелёный. CLI-подключение — НЕ в этой задаче: требования stderr/exit-code/stdout для команд сняты с этой постановки и перенесены в integrate (где живёт cli.py); здесь приёмка на уровне функций и тестов.
 
 ## Точные файлы (только эти)
 
@@ -18,7 +18,7 @@
 
 ## Контракт score.py — точные формулы
 
-Все пересчёты — чистые UPDATE поля score; **запрещено менять** status, first_seen, first_source_id, found_via, mentions, keywords, geo_tags, strength — тест: заполнить verified/contacted/rejected и first_*, прогнать score, проверить, что изменились только поля score.
+Все пересчёты — чистые UPDATE поля score; **запрещено менять** status, first_seen, first_source_id, found_via, mentions, keywords, geo_tags, strength — тест: заполнить verified/contacted/rejected и first_*, прогнать score, проверить, что изменились только поля score. `run_score` завершается `conn.commit()` сам (владелец транзакции — runner) и возвращает dict ровно с ключами `{'sources_scored': int, 'leads_scored': int}` — зафиксировано тестом. «Последний пост» источника — max(posts.date) по его постам; битая или БУДУЩАЯ дата (post.date > reference_time или не парсится) приравнивается к NULL — freshness-вклад 0, падения нет (тесты обоих случаев).
 
 `reference_time` — обязательный параметр (datetime, UTC); CLI передаёт текущее время, тесты — фиксированное. Контракт детерминизма: одинаковая БД + одинаковый reference_time → одинаковые score (тест с fixed reference_time; поведение при разном reference_time задокументировано в docstring).
 
@@ -32,17 +32,18 @@
 - Канонический список geo_tags (фиксирован, extract пишет только его): `gcash, bkash, nagad, upi, pix, usdt, bank_transfer`. **USDT и bank_transfer — глобальные признаки, geo_bonus НЕ дают** (записано, потому что ранняя редакция ошибочно считала их признаком США); язык в v1 не определяется и в скоринге не участвует.
 - Анти-накрутка: все вклады с ограничением сверху, как записано (min-капы), дополнительных механизмов нет — документировать в docstring.
 
-CASH_KEYWORDS (фиксированный список, тот же, что в channel-spec extract): mobcash, cash agent, payment agent, cashier, кассир, касса, депозит, вывод, пополнение, выплаты, deposits, withdrawals, p2p, agent program.
+CASH_KEYWORDS — список БАЙТ-В-БАЙТ идентичен channel-spec v2 (single source в коде — extract.py, score импортирует его оттуда; если extract ещё не принят, score определяет список у себя и integrate устраняет дубль): mobcash, cash agent, cash agents, payment agent, payment agents, cashier, cashiers, кассир, кассиры, касса, депозит, депозиты, вывод, выводы, пополнение, пополнения, выплата, выплаты, deposit, deposits, withdrawal, withdrawals, p2p, agent program.
 
 ## Контракт export.py — точный
 
-- Точные колонки `sources.csv`: `username, title, subscribers, status, score, found_via, first_seen, last_seen`. Точные колонки `leads.csv`: `key, type, handle, url, score, status, keywords, geo_tags, strength, mentions, first_seen, last_seen, context`. Идентификатор лида для владельца: `key` всегда заполнен, handle/url — как есть (могут быть пустыми у invite/link). Заголовки сверяются тестом строка в строку.
+- Точные колонки `sources.csv`: `username, title, subscribers, status, score, found_via, first_seen, last_seen`. Точные колонки `leads.csv`: `key, type, handle, url, score, status, keywords, geo_tags, strength, mentions, first_seen, last_seen, context, first_source`. `first_source` — username источника по first_source_id (join-ключ к sources.csv по колонке username); NULL/висячая ссылка — пустая строка (тест fixture source+lead связывает оба файла). Заголовки сверяются тестом строка в строку. Сериализация: NULL → пустая строка; score — округление до 2 знаков (`round(x, 2)`); int как есть. Счётчик строк в stdout-заменителе возврата — только data-строки без заголовка.
 - Разделитель `;` (русская локаль Excel), UTF-8 с BOM, CRLF-переводы строк csv-модуля Python, экранирование стандартное (QUOTE_MINIMAL). Порядок: score убывание, **tie-breaker — key/username по алфавиту** (стабильный порядок, тест).
-- **CSV injection:** любое строковое значение, начинающееся с `=`, `+`, `-`, `@` (после strip? — нет: проверяется первый символ исходного значения), экспортируется с префиксом апострофа `'`. Тесты: `=HYPERLINK(...)`, `+cmd`, `-2+3`, `@sum` — в файле как текст с апострофом.
+- **CSV injection (усилено после ревью):** значение очищается так — из начала удаляются все whitespace/control-символы (пробел, tab, CR, LF, коды  -); если ПОСЛЕ этого первый символ ∈ `=`, `+`, `-`, `@` или их full-width варианты (`＝＋－＠`) — значение экспортируется с префиксом апострофа `'` (апостроф — митигирующая мера, ограничение документируется в docstring: Excel после save/reopen может трактовать иначе, поэтому дополнительно опасные префиксные whitespace/control удаляются из значения целиком — исходное удаление и есть вторая линия защиты). Табличные тесты сырой ячейки: `=HYPERLINK(..)`, `+cmd`, `-2+3`, `@sum`, `	=cmd`, `
++1`, `  =2`, `＝1+1` — все в файле не как формула.
 - Колонка `context` берётся из поля `leads.context` БД (добавлено в core-spec v2.1); если поле пусто — пустая строка, не падение. Тест: лид с заполненным context экспортируется с ним.
-- Пустая БД — файлы создаются с заголовками, exit 0. БД не существует — понятное сообщение в stderr, exit 2. `--out` недоступен для записи — stderr + exit 2.
+- Пустая БД (нет строк) — файлы создаются с заголовками. БД не существует или битая — run_export бросает понятное исключение с текстом причины (перехват и exit-коды — забота integrate, здесь контракт исключения зафиксирован тестом). `out_dir` не существует — создаётся (`os.makedirs(exist_ok=True)`); недоступен для записи — то же понятное исключение.
 - Запись crash-safe: пишется `<name>.csv.tmp` и атомарно переименовывается поверх (`os.replace`); существующие файлы перезаписываются. Обрыв посередине — старый CSV остаётся целым (тест или обоснование в docstring).
-- stdout: число строк каждого файла. Никаких данных лидов/каналов в stdout — только счётчики.
+- `run_export` завершается `conn`-транзакций НЕ управляет (только чтение), возвращает dict `{'sources_rows': int, 'leads_rows': int, 'out_dir': str}` — зафиксировано тестом. Никаких данных лидов/каналов в лог — только счётчики.
 
 ## Пограничные случаи (явные тесты)
 
