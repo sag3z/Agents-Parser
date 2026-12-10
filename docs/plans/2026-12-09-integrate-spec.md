@@ -12,7 +12,7 @@
 ## Стыки версий (согласованные контракты — проверить по main, при расхождении `ask`, не компенсировать молча)
 
 1. `channel.run_parse(conn, fetcher, source_limit=None, max_pages=1)` — параметр max_pages существует в сигнатуре.
-2. collect и channel экспонируют module-level seams `transport_factory` и `sleeper_factory` (по умолчанию `None`): их CLI-обработчики создают Fetcher с `transport = transport_factory() if transport_factory else <штатный>` и аналогично sleeper. Контракт фабрики: вызывается без аргументов, возвращает объект transport по контракту core fetch (`get(url) -> response`), либо None-путь штатный.
+2. collect и channel экспонируют module-level seams `transport_factory` и `sleeper_factory` (по умолчанию `None`): их CLI-обработчики создают Fetcher с `transport = transport_factory() if transport_factory else <штатный>` и аналогично sleeper. Контракт фабрики: вызывается без аргументов, возвращает callable-transport по контракту core v2.3 (`callable(url, *, connect_timeout, read_timeout, max_bytes, user_agent) -> (status, headers, body_bytes)`), либо None-путь штатный.
 3. Каждый модуль с командой экспонирует `register(subparsers)`, который: добавляет ровно одну подкоманду с именем и аргументами из настоящей постановки, связывает её обработчиком модуля через `set_defaults`. Вызов `register` не имеет побочных эффектов (не открывает БД, не создаёт Fetcher, не читает seed-файлы).
 4. `CASH_KEYWORDS` — единственный источник в `extract.py`; `score.py` импортирует оттуда.
 
