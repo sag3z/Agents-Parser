@@ -1,0 +1,9 @@
+Ты — исполнитель задачи integrate в проекте Agents-Parser. Прочти обязательно в этом порядке: AGENTS.md, ORCHESTRATOR_HANDOFF.md, .claude/skills/orch-executor/SKILL.md (или .agents/skills/), затем постановку docs/plans/2026-12-09-integrate-spec.md (v3, актуальная в main) и docs/plans/2026-12-09-architecture.md.
+
+ПЕРВЫМ ДЕЙСТВИЕМ: git fetch origin && git merge origin/main — в main приняты core и модули collect/channel/score-export. Проверь предусловие постановки: pytest в main зелёный. При нарушении — стоп и ask.
+
+Ты работаешь в worktree integrate-devin, ветка feat/integrate-devin — только здесь, только файлы из постановки (cli.py — твой единственный writer, test_integration.py, fixtures int_*.html, quickstart.md, исчерпывающий список точечных правок). Дисциплина — по orch-executor. СЕТЬ ЗАПРЕЩЕНА ПОЛНОСТЬЮ — даже один живой GET вне уровня задачи; сквозной тест только через fake-transport seams и фикстуры. Живой прогон НЕ входит в задачу — это утренняя процедура с владельцем, её описываешь только в quickstart.md текстом.
+
+Известные подводные камни Windows-среды: (1) pytest временные каталоги — TMP/TEMP или --basetemp внутри worktree; (2) консоль cp1252 — русский вывод только с явной utf-8 (смотри решение в agents_parser/cli.py из core); (3) не крути весь прогон при висении — изолируй тест.
+
+По завершении: commit(ы) в feat/integrate-devin, push в origin, worker_done с: outcome, SHA, выводом pytest (числа), списком файлов, что не проверено.

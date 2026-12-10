@@ -1,0 +1,13 @@
+Ты — независимый reviewer результата задачи core в проекте Agents-Parser. Прочти обязательно: AGENTS.md, .claude/skills/orch-review/SKILL.md (или .agents/skills/), затем постановку docs/plans/2026-12-09-core-spec.md — это контракт, по которому проверяешь.
+
+ОБЪЕКТ РЕВЬЮ: ветка origin/feat/core-devin, закреплённый SHA ade324229e90b9643b2bfe5e792d2fc4d8736e78, diff против 8696f57. Читай через git show/git diff из основного checkout — НЕ переключай ветки, НЕ меняй файлы, ничего не запускай (кроме git-команд чтения). Ты только читаешь.
+
+Заявленная evidence (уже перепроверена оркестратором свежим запуском): 119 passed in 2.52s, границы файлов соблюдены. Твоя работа — адверсариальная проверка СООТВЕТСТВИЯ КОНТРАКТАМ, а не зелени тестов:
+
+1. Схема БД — точные таблицы/колонки/индексы по постановке? upsert_source семантика None («нет новых данных», не стирать; не перезаписывать status/first_seen/found_via)? upsert_posts атомарность пакета? insert_lead_hit occurrence-идемпотентность и пересчёт mentions внутри него (upsert_lead mentions НЕ трогает)? Ключ лида u:<lower>/i:<hash> БЕЗ типа? Монотонность повышения типа лида?
+2. norm.py — матрица классификации ссылок: приоритет invite-форм раньше service words, t.me/oauth и /newbot как service, tg://resolve параметры, позиции матчей в TmeLink, все краевые случаи постановки.
+3. fetch.py — контракт transport как callable(url, *, connect_timeout, read_timeout, max_bytes, user_agent) -> (status, headers, body_bytes); enforce таймаутов/размера/redirect=manual в реальном urllib-транспорте; FetchResult поля; синтетические refused_budget/refused_blocked пишут fetch_log, но не едят бюджет; модульные seams transport_factory/sleeper_factory вызываются без аргументов.
+4. Качество тестов — тесты реально проверяют контракт или тривиальны/ослаблены? Есть ли фальшивые зелёные (assert отсутствует/пустой)? loopback-тесты enforce — проверяют реальный enforce или обходят?
+5. Утечки: сеть в тестах (кроме loopback enforce), файлы вне перечня, зависимости сверх pytest==8.4.2, секреты/мусор в diff.
+
+Отчёт — строго по orch-review: вердикт PASS/BLOCK, дефекты P1/P2/P3 с точным местом (файл:строка), последствием и способом проверки. Без вкусовых замечаний. Заверши worker_done с полным текстом отчёта в теле.
