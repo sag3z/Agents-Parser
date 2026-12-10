@@ -1,0 +1,35 @@
+# Agents-Parser default Telegram source seeds.
+# One candidate per line; comments are whole-line only.
+
+# Channels/groups of the MobCash/1xBet ecosystem
+mobcashchannel
+mobcash1xcasino_eng
+MobCash1xCasino_Pak
+MobCash_BetandYou
+xbetagents
+xbetretailteame
+xbetretailteme
+become1xbetagentnepalofficial
+bettogether1xbetagent
+become_aagent
+betmobcashagents
+winwinbet_agents
+winzircommunity
+plerix_et
+
+# Competitors and adjacent programs
+coldbet_official
+azimutbetagent
+MCWsales
+gogoichancy_channel
+agent22bet
+
+# Cashier and agent bots: valid environment candidates in v1
+Agent_22Bet_bot
+MobCash1xBetMongoliaBot
+Mobcash_devbot
+mobcashlatamdeeev_bot
+onexphcashier_bot
+coldBetAgentsBot
+YasserMagdy1xbetbot
+Dragon_ball777_bot
