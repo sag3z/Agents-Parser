@@ -50,6 +50,8 @@
 
 ## 7. Принятые результаты
 
+- 10.12: **recon t.me/каталогов** — SHA 92f220b, `docs/reviews/2026-12-10-recon-acceptance.md`; устройство этапа 2: статический t.me/s + снежный ком + TLGRM auxiliary.
+
 <!-- Строка на задачу: имя — SHA — ссылка на приёмку. -->
 
 - qual-devin-dispatch — `55d46c2` ветка `qual/devin-dispatch` (в main не вливается, обвязка) — `docs/reviews/qual-devin-dispatch-acceptance.md`.
