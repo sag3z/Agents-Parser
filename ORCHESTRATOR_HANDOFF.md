@@ -17,17 +17,15 @@
 - **Продукт:** описан владельцем 09.12 — поиск агентов-кассиров для casino (парсинг TG/Discord в базу лидов, позже outreach-бот). `TZ.md` рабочая версия, `ROADMAP.md` — этап 2 в работе. Стек: Python + Telethon + SQLite; TG-аккаунт владельца (вирт. номер) — для этапа с аккаунтом, этап 2 безаккаунтный.
 - **Окружение для тестов:** Windows-ПК владельца; команды полного теста пока нет (AGENTS §5).
 
-## 2. Сейчас (10.12.2026, ~04:45 — ФАЗА РЕАЛИЗАЦИИ)
+## 2. Сейчас (10.12.2026 — РЕАЛИЗАЦИЯ ЗАВЕРШЕНА, живой прогон)
 
-- **ВСЕ ПЯТЬ СПЕЦИФИКАЦИЙ PASS** (дельта-ревью + адресная перепроверка, 10.12 ~04:40): core v2.6, channel v2.2, collect, score-export, integrate v3. Мелкие P3-оговорки задокументированы (кнопки/preview в конце текста — окно ±120 может не захватить keyword длинного поста; документные опечатки).
-- **Исполнитель core В РАБОТЕ:** task_823cf67425c0, ctx_3fc99fc17f16, term_d7a70a36-eb47-485b-9e74-39311d700b24, worktree core-devin, ветка feat/core-devin (synced c main 8696f57). Старт ~04:42.
-- **Задачи созданы заранее:** collect task_0f3303acb686, channel task_68e76c406a8f, score-export task_ed2e4e6d60a3, integrate task_8fe78567a707. Worktrees collect-devin/channel-devin/score-devin созданы (ветки feat/*). Запуск — worker-start на свежих терминалах с devin (команда: devin --model swe-2-1-max --permission-mode dangerous).
-- **ВСЕ ЧЕТЫРЕ МОДУЛЯ ПРИНЯТЫ И ВЛИТЫ в main (10.12, HEAD d16dfad):** core (merge 3940a7c), channel+extract (26d06de), score-export (30ed388), collect (d16dfad). Приёмки: docs/reviews/{core,channel,score-export,collect}-acceptance.md. Все result-review PASS, три исключения P3 записаны в приёмках (channel x2, score x1, collect x1 — все краевые, без потери данных). Союз в main: 244 passed.
-- **В РАБОТЕ — integrate:** ctx_0f90f8e12004, term_0fac2816-f417-4707-9fb2-9b2695fc625e, task_8fe78567a707, worktree integrate-devin (привязан к main-checkout), ветка feat/integrate-devin. Строго L2 без сети. Dispatch: docs/plans/2026-12-10-dispatch-integrate-impl.txt.
-- **После worker_done integrate:** своя проверка + result-review свежим reviewer (текст-шаблон по образцу docs/plans/2026-12-10-review-*-result.txt) → merge → финальная сводка владельцу. Живой прогон — отдельная процедура с владельцем по orch-live-test: gate-create до запуска, параметры в integrate-spec «После задачи» (GET-only, >=3с темп, потолок 250 запросов, критерии seed_pages_ok>=10/candidates>=10/posts>=50/leads>=5), копии data/leads.db и CSV вне worktree до его удаления.
-- **Уроки среды:** worker-start --task X --terminal Y (без --spec-file — mutually exclusive, постановка следует send --to dispatch:ctx); длинные раздумья сессий 10-19 мин — норма этой ночи, мягкий текст-импульс в терминал помогает.
-- **Конвейер:** core принят (обязательно адверсариальное ревью результата свежей сессией + проверка pytest оркестратором) → merge в main → исполнители модулей merge origin/main в свои ветки В НАЧАЛЕ работы (указать в dispatch) → параллельно collect/channel/score → integrate (только L2 без сети) → утренняя сводка. Приёмка каждого: diff в границах, pytest зелёный, ревью, merge. Скилл orch-acceptance читать перед каждой.
-- **Утреннее владельцу:** живой прогон — одно слово «go»; квота Devin (6% display); зависание API-retries лечится --interrupt; сводка решений ночи.
+- **ВСЕ ПЯТЬ КОДОВЫХ ЗАДАЧ ПРИНЯТЫ И ВЛИТЫ в main.** HEAD main `a7d6547` (merge integrate, 10.12), local==remote. **272 passed** в main (`--basetemp` на свежий путь — урок ниже). Приёмки: `docs/reviews/{core,channel,score-export,collect,integrate}-acceptance.md`. Integrate-review — единственное PASS совсем без замечаний.
+- **ЖИВОЙ ПРОГОН №1 В ЗАПУСКЕ:** согласие владельца записано (`owner-decisions` 10.12: «да, сразу после приёмки»). gate `gate_a0dc91a73ec6` на task_20e276130cdd — **ждёт клика владельца в панели Orca** (программное self-resolve запрещено Orca: stable_pane_required — так задумано). Worktree `live-devin` (HEAD a7d6547, привязка parent — автоматически при создании от main), ветка live/run-1, терминал term_54bf8f88-d349-4887-b018-aaded6d1beb0, devin-сессия поднята. Постановка исполнителю: `docs/plans/2026-12-10-live-worker-spec.md` (точные команды, отрицательные проверки раньше положительных, потолок 250, стоп при капче/429/403, повторная цепочка, счётчики, без @username в отчётах). Запуск — `worker-start --task task_20e276130cdd --terminal <term>` после resolve gate. Дубль-задача task_18f4231d96c9 (создана с планом вместо worker-spec) — не использовать.
+- **После worker_done прогона:** сверка счётчиков и критериев → копии `data/leads.db` + `data/export/*.csv` в основной checkout `data/` ДО удаления worktree → свежий reviewer проверяет evidence (orch-review) → приёмка → финальная сводка владельцу.
+- **«Взгляд со стороны» просрочен** (5 задач принято — AGENTS §1.3): свежий reviewer получает ROADMAP+handoff+приёмки с вопросом «где буксуем». Выводы — развилкой владельцу. Не блокирует live run, но обязателен до/после.
+- **Хвосты уборки:** worktree integrate-devin удалён после зачистки `.tmp-verify` (temp-артефакт тестов исполнителя); worktree `integrate-devin-2` (30ed388) — уникальных коммитов нет (`git log main..feat/integrate-devin-2` пуст), удаление безопасно, ветка останется в git. Старые ветки feat/* merged — удаление спросить у владельца (деструктивно).
+- **Уроки среды:** (1) pytest в main падает с PermissionError на cleanup `pytest-of-fl3xx` если запускать без `--basetemp` — всегда `--basetemp` на свежий уникальный путь; (2) worktree create от main автоматически привязывает parent — пропуск `--parent-worktree` был дефектом ночи, владелец указал; (3) длинные раздумья сессий 10-45 мин — лечить мягким импульсом в терминал, глухие (50+ мин) — stop+замена с сохранением файлов (проверено на collect); (4) reply в dispatch-mailbox не доставляется — отвечать прямым terminal send.
+- **Конвейер завершён.** Далее: живой прогон → приёмка → сводка. Вехи этапа 3+ (аккаунт, outreach) — отдельные решения владельца, не разрешены.
 
 ## 3. Обязательства перед владельцем
 
@@ -46,6 +44,10 @@
 
 <!-- Мелкие исключения AGENTS §1.3: что, где записано. Очищается после каждой сводки. -->
 
+- 10.12.2026: **channel** — 2 P3: (1) нет сквозного теста «keyword в посте + t.me только в inline-кнопке» — обе половины пути покрыты по отдельности, принято как ограничение покрытия; (2) при max_pages≥2 гипотетический 404 на странице 2+ может дать противоречивые счётчики dead+sources_ok — дефолт max_pages=1 закрывает, живой прогон выявит при первом использовании. Без потери данных. `docs/reviews/channel-acceptance.md`.
+- 10.12.2026: **score-export** — 1 P3: `export.py:67-69` широкий `sqlite3.Error` маскирует `ProgrammingError` от закрытого соединения — только неправильное использование API, данные не теряются. `docs/reviews/score-export-acceptance.md`.
+- 10.12.2026: **collect** — 1 P3: `collect.py:177-192` `_telegramish_href` не ловит href вида `username.t.me` (subdomain) — неточность только счётчика `skipped.service_or_private`, кандидаты и данные не теряются. `docs/reviews/collect-acceptance.md`.
+- 10.12.2026: **integrate** — решения оркестратора в постановке: (1) разрешено обновление `tests/test_cli.py` под реальный CLI (stub-ожидания core устарели — reviewer подтвердил, что новые строже); (2) конфликт контракта init-db stdout разрешён в пользу JSON (core-документ говорил «print path»), зафиксировано в quickstart. `docs/reviews/integrate-acceptance.md`.
 - 10.12.2026: recon влит до адверсариального ревью результата (ревью запущено параллельно, не серийно) — соразмерность для L1-документной под ночным дедлайном; факты дополнительно валидируются живым интеграционным прогоном. Записано в `docs/reviews/2026-12-10-recon-acceptance.md`.
 - 09.12.2026: приёмка qual-devin-dispatch без независимого reviewer — соразмерность для документной обвязки, evidence проверено напрямую; открыто записано в приёмке, владелец может потребовать ревью задним числом.
 
@@ -57,6 +59,11 @@
 
 ## 7. Принятые результаты
 
+- 10.12: **integrate** — SHA 19e88e7 (merge a7d6547), `docs/reviews/integrate-acceptance.md`; CLI end-to-end, сквозной тест без сети, quickstart; PASS без замечаний.
+- 10.12: **collect** — SHA a14d6ec (merge d16dfad), `docs/reviews/collect-acceptance.md`; PASS + 1 P3-исключение.
+- 10.12: **score-export** — SHA c921a55, `docs/reviews/score-export-acceptance.md`; PASS + 1 P3-исключение.
+- 10.12: **channel+extract** — SHA 7cc39e6 (merge 26d06de), `docs/reviews/channel-acceptance.md`; PASS + 2 P3-исключения.
+- 10.12: **core** — SHA ade3242 (merge 3940a7c), `docs/reviews/core-acceptance.md`; PASS без замечаний, 119 тестов.
 - 10.12: **recon t.me/каталогов** — SHA 92f220b, `docs/reviews/2026-12-10-recon-acceptance.md`; устройство этапа 2: статический t.me/s + снежный ком + TLGRM auxiliary.
 
 <!-- Строка на задачу: имя — SHA — ссылка на приёмку. -->
