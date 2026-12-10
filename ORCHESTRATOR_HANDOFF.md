@@ -17,19 +17,19 @@
 - **Продукт:** описан владельцем 09.12 — поиск агентов-кассиров для casino (парсинг TG/Discord в базу лидов, позже outreach-бот). `TZ.md` рабочая версия, `ROADMAP.md` — этап 2 в работе. Стек: Python + Telethon + SQLite; TG-аккаунт владельца (вирт. номер) — для этапа с аккаунтом, этап 2 безаккаунтный.
 - **Окружение для тестов:** Windows-ПК владельца; команды полного теста пока нет (AGENTS §5).
 
-## 2. Сейчас (10.12.2026, ~02:00, ночная автономная смена)
+## 2. Сейчас (10.12.2026, ~04:35, ночная автономная смена)
 
-Цель владельца: к утру максимум готового продукта, без затрат и аренд, вопросы исполнителей — фиксировать, не будить.
-
-- **Run ночи:** `run_392bb38df42a`. Конвейер постановок этапа 2 написан: core v2.1, collect, channel v2, score-export v3, integrate.
-- **Идут 4 ревью (все reviewers — свежие сессии в main checkout):**
-  - core v2 re-review — task_716c1bb54ccb, ctx_7034296d3204, term_fc8221fc. ВНИМАНИЕ: ревьюирует HEAD до v2.1 (lead_hits/context ему не видны) — дельта v2.1 в любом случае уходит в консолидированное ревью.
-  - collect spec-review — task_b1964a9b27c0, ctx_ee8577a7d3a8, term_13467380.
-  - recon result-review — task_56916e8d56d4, ctx_cb0bcb582f09, term_87ce983d.
-  - integrate spec-review — task_13c0fb444ada, ctx_1d5d29e7f295, term_233c9cd5.
-- **После вердиктов:** правки по замечаниям, затем ОДНА консолидированная delta-review (core v2.1-дельта + score-export v3 + channel v2 + collect-fix) свежей сессией; PASS core → немедленный запуск исполнителя core (worktree `core-devin`, ветка `feat/core-devin`); далее collect/channel/score-export параллельно, затем integrate.
-- **Ключевые контракты (уже зафиксированы в spec):** classify_link — синтаксический тип, не семантика; cli.py не трогают параллельные исполнители — модули экспонируют register(subparsers); lead_hits — occurrence-идемпотентность extract (post_key), leads.context; CSV injection — OWASP-экранирование с tab/CR/LF; единый CASH_KEYWORDS в channel-spec v2; fetch.py — сетевые ворота, уровень L3.
-- **Git main:** e01e7cb (local=remote, проверено после влития recon).
+- **Run ночи:** `run_392bb38df42a`. Все постановки переписаны после волн BLOCK: core v2.3, collect v2, channel v2.1, score-export v3, integrate v2. Мои перекрёстные находки X-1..X-3 применены (`docs/plans/2026-12-10-cross-spec-findings.md`).
+- **Идёт финальная волна — 4 spec-review параллельно** (все свежие сессии в main):
+  - core v2.3 — task_aa06854a72fc, ctx_c9e353fa5112, term_ef0db42a
+  - channel v2.1 — task_c90f2950ca04, ctx_488f17b98ba6, term_1bb13ae9
+  - collect v2 + score v3 — task_d1b19f4db5f7, ctx_8c55e6611918, term_ae41f1ee (вердикт раздельно)
+  - integrate v2 — task_a8e4e8519e67, ctx_7f1419635ea2, term_a4972de9
+- **Идёт пробник селекторов:** recon-ext task_a7f5b9e06818, ctx_3a5040a1c1a9, term_ed04e14f, ветка recon/ext-selectors → `docs/plans/2026-12-10-recon-ext-selectors.md` (зависимость channel-spec).
+- **После вердиктов:** точечные правки (если будут) → PASS открывает исполнителя core (worktree core-devin, ветка feat/core-devin) → параллельные исполнители collect/channel/score после принятия core → integrate фазы 1-2.
+- **Ключевые решения ночи:** key лида без типа (u:/i:), tg:// точный разбор по официальной документации, transport с headers+2 таймаута, SERVICE_WORDS точный список, None-семантика upsert, depth-0 collect, hrefs в text поста (extract без HTML), живой прогон integrate — записанное пропорциональное решение оркестратора (integrate-spec фаза 2, владелец может отменить).
+- **Затравка:** 35 реальных ссылок экосистемы MobCash/1xBet восстановлены из транскрипта — раздел Seed-юзернеймы в first-source-research.
+- **Git main:** f8c1ae6.
 
 ## 3. Обязательства перед владельцем
 
