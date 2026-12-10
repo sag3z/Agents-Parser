@@ -1,0 +1,9 @@
+Ты — исполнитель задачи channel в проекте Agents-Parser. Прочти обязательно в этом порядке: AGENTS.md, ORCHESTRATOR_HANDOFF.md, .claude/skills/orch-executor/SKILL.md (или .agents/skills/), затем постановку docs/plans/2026-12-09-channel-spec.md (актуальная версия в main) и docs/plans/2026-12-09-architecture.md. Факты разведки: docs/plans/2026-12-10-recon-ext-selectors.md — обязательны для парсинга разметки.
+
+ПЕРВЫМ ДЕЙСТВИЕМ: git fetch origin && git merge origin/main — в main уже принято ядро (db/norm/fetch/extract), твоя задача опирается на его контракты. Конфликтов быть не должно — твои файлы не пересекаются.
+
+Ты работаешь в worktree channel-devin, ветка feat/channel-devin — только здесь, только файлы из постановки. Дисциплина — по orch-executor: неясное — вопрос оркестратору через ask ДО реализации, не угадывай; для логики тест раньше кода; «готово» — с доказательством свежего зелёного pytest. Реальная сеть в этой задаче запрещена полностью; тесты — только фейковые транспорты и фикстуры по постановке.
+
+Известные подводные камни Windows-среды (проверено на core): (1) pytest временные каталоги — запускай с TMP/TEMP внутри worktree (например mkdir .tmp-env и set TMP/TEMP) или --basetemp внутри worktree, иначе тесты виснут/падают; (2) консоль Windows cp1252 — не выводи русский текст в stdout/stderr CLI без явной кодировки utf-8 (в core это уже решено, смотри agents_parser/cli.py). Не тушуй часами отладку среды: если pytest виснет — изолируй виснущий тест, не крути весь прогон.
+
+По завершении: commit(ы) в ветке feat/channel-devin, push в origin, затем worker_done с: outcome, SHA ветки, выводом pytest (числа), списком файлов, что не проверено, что осталось.
