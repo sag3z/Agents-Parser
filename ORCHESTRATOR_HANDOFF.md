@@ -17,13 +17,13 @@
 - **Продукт:** описан владельцем 09.12 — поиск агентов-кассиров для casino (парсинг TG/Discord в базу лидов, позже outreach-бот). `TZ.md` рабочая версия, `ROADMAP.md` — этап 2 в работе. Стек: Python + Telethon + SQLite; TG-аккаунт владельца (вирт. номер) — для этапа с аккаунтом, этап 2 безаккаунтный.
 - **Окружение для тестов:** Windows-ПК владельца; команды полного теста пока нет (AGENTS §5).
 
-## 2. Сейчас (10.12.2026, ~04:10, ночная автономная смена)
+## 2. Сейчас (10.12.2026, ~04:45 — ФАЗА РЕАЛИЗАЦИИ)
 
-- **Run ночи:** `run_392bb38df42a`. main: a33ef3d+. Все пять постановок переписаны по вердиктам r1–r4: core v2.5 (TmeLink start/end/raw позиции, oauth/newbot, tg-resolve params, транзакционная дисциплина — write-функции коммитят сами, busy_timeout 5с, loopback-тесты enforce), channel v2.2 (inline-href подстановка — замена X-3, позиции окна, fail-closed markup, лестница type, max_pages+пагинация, матрица http_error, порядок id ASC/desc-first/post ASC, счётчики в ChannelPage, K/M, seams/register), collect (двухпутевая затравка, tlgrm tuple, точные ключи), score-export (ExportError, freshness valid-only, NULL desc), integrate v3 (живой прогон — ТОЛЬКО утренняя процедура с владельцем, исполнителю сеть запрещена).
-- **Идёт финальное консолидированное дельта-ревью** (все дельты разом, свежая сессия): task_832cf9570903, ctx_c0644dba04ef, term_c7ba188a, постановка docs/plans/2026-12-10-review-delta-final-spec.md. Follow-up механика «тот же reviewer» не работает (never ready на использованных терминалах) — отклонение задокументировано.
-- **Предготовлен исполнитель core:** worktree core-devin (`C:/Users/fl3xx/orca/workspaces/Agents Parser/core-devin`), ветка feat/core-devin, терминал term_d7a70a36-eb47-485b-9e74-39311d700b24 с загруженным Devin Max, задача task_823cf67425c0, dispatch-текст /tmp/dispatch-core-impl.txt (переписать в постоянный файл при потере /tmp — содержание в сообщениях ночи). Запуск одной командой worker-start после PASS.
-- **Дальше строго серийно:** core принят (адверсариальное ревью результата обязательно) → merge → параллельно collect/channel/score (implementer'ы сначала merge origin/main в свои ветки!) → integrate (только L2, без сети) → утренняя сводка. Параллельный запуск до принятия core запрещён правилом.
-- **Утреннее владельцу:** живой прогон — его одно слово «go» (параметры integrate-spec §После задачи); вопрос квоты; API-retries зависание r2 (1.5ч) — мониторить «Thinking» аномалии; сводка решений.
+- **ВСЕ ПЯТЬ СПЕЦИФИКАЦИЙ PASS** (дельта-ревью + адресная перепроверка, 10.12 ~04:40): core v2.6, channel v2.2, collect, score-export, integrate v3. Мелкие P3-оговорки задокументированы (кнопки/preview в конце текста — окно ±120 может не захватить keyword длинного поста; документные опечатки).
+- **Исполнитель core В РАБОТЕ:** task_823cf67425c0, ctx_3fc99fc17f16, term_d7a70a36-eb47-485b-9e74-39311d700b24, worktree core-devin, ветка feat/core-devin (synced c main 8696f57). Старт ~04:42.
+- **Задачи созданы заранее:** collect task_0f3303acb686, channel task_68e76c406a8f, score-export task_ed2e4e6d60a3, integrate task_8fe78567a707. Worktrees collect-devin/channel-devin/score-devin созданы (ветки feat/*). Запуск — worker-start на свежих терминалах с devin (команда: devin --model swe-2-1-max --permission-mode dangerous).
+- **Конвейер:** core принят (обязательно адверсариальное ревью результата свежей сессией + проверка pytest оркестратором) → merge в main → исполнители модулей merge origin/main в свои ветки В НАЧАЛЕ работы (указать в dispatch) → параллельно collect/channel/score → integrate (только L2 без сети) → утренняя сводка. Приёмка каждого: diff в границах, pytest зелёный, ревью, merge. Скилл orch-acceptance читать перед каждой.
+- **Утреннее владельцу:** живой прогон — одно слово «go»; квота Devin (6% display); зависание API-retries лечится --interrupt; сводка решений ночи.
 
 ## 3. Обязательства перед владельцем
 
