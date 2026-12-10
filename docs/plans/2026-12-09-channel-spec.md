@@ -1,41 +1,55 @@
 # Постановка: channel-parse — парсер публичных страниц каналов и извлечение лидов
 
+**Версия 2 — переписана после spec-review 10.12 (BLOCK): закрыты контракты run/extract, идемпотентность через lead_hits, сетевой путь, детерминизм эвристик, post dict, forwarded, предел попыток.**
 **Уровень:** L2. **Блокировка:** продукт.
 **Исполнитель:** Devin `swe-2-1-max`, ветка `feat/channel-devin`, worktree `channel-devin`. Один writer.
-**Читать до начала:** `AGENTS.md`, `.claude/skills/orch-executor/SKILL.md`, `docs/plans/2026-12-09-architecture.md`, **`docs/plans/2026-12-09-recon-tme-format.md` — обязательный контекст** (отсутствует/не принят — стоп, вопрос оркестратору).
+**Читать до начала:** `AGENTS.md`, `.claude/skills/orch-executor/SKILL.md`, `docs/plans/2026-12-09-architecture.md`, **`docs/plans/2026-12-09-core-spec.md` v2.1 — обязателен (lead_hits, upsert-контракты, Fetcher)**, **`docs/plans/2026-12-09-recon-tme-format.md` — факты разметки** (отсутствует/не принят в main — стоп, `ask` оркестратору).
 
 ## Цельный результат
 
-`python -m agents_parser parse [--source-limit N]`: для каждого источника в `sources` читает `t.me/s/<username>`, пишет посты в `posts` (upsert, идемпотентно), метрики канала (подписчики, описание) обновляет в `sources`; затем извлекает из текстов кандидатов-лидов в `leads`. `python -m agents_parser extract` — повторное извлечение из уже сохранённых постов без сети. pytest зелёный, сеть замокана.
+Модули `agents_parser/channel.py` и `agents_parser/extract.py` с точными контрактами ниже. Приёмка на уровне функций и интеграционных тестов pytest (НЕ через `python -m agents_parser parse` — команды подключает integrate; это сознательное решение после дефекта P1-3 первого ревью): интеграционный тест `test_integration_parse_extract` на замоканном fetcher прогоняет путь «источники в БД → страницы распарсены → посты записаны → лиды и хиты извлечены» и повторный прогон доказывает идемпотентность. pytest зелёный целиком.
 
 ## Точные файлы (только эти)
 
-- `agents_parser/channel.py` — парсинг страниц канала в структуры (без записи в БД), экспонирует `run(conn, source_limit=None, ...) -> dict` и `register(subparsers)` для integrate
-- `agents_parser/extract.py` — извлечение лидов из текстов (чистая функция), экспонирует `register(subparsers)`
-- `tests/test_channel.py`, `tests/test_extract.py` (+ фикстуры HTML с префиксом channel_ в `tests/fixtures/`)
+- `agents_parser/channel.py` — загрузка и разбор страниц канала + DB-runner `run_parse(conn, fetcher, source_limit=None) -> dict`
+- `agents_parser/extract.py` — чистое извлечение + DB-runner `run_extract(conn) -> dict`
+- `tests/test_channel.py`, `tests/test_extract.py`, `tests/test_integration_parse_extract.py` (+ фикстуры HTML с префиксом channel_ в `tests/fixtures/`)
+- оба модуля экспонируют `register(subparsers)` для integrate (в этой задаче вызывается только тестом существования)
 
-**`agents_parser/cli.py` НЕ трогать** — общий файл исключён из всех параллельных постановок; команды подключает integrate.
+**`agents_parser/cli.py` и core-модули НЕ трогать.** Пагинация истории — по фактам разведки; без аккаунта недоступна — видимые ~20 постов, ограничение в docstring и отчёте.
 
-core-файлы не править. Пагинация истории — по фактам разведки; если без аккаунта недоступна — парсим видимые ~20 постов, ограничение зафиксировать в docstring и отчёте.
+## Контракт channel.py
 
-## Требования — извлечение лидов (extract.py)
+- `parse_channel_page(html: str) -> ChannelPage` — чистая функция разметки (факты классов/тегов — из recon-документа). `ChannelPage` — dataclass: `title, description, subscribers: int|None, posts: list[PostDict], not_found: bool`.
+- `PostDict` — точный контракт для upsert_posts: `{'post_id': int (обязателен), 'date': str|None ISO, 'text': str (может быть ''), 'views': int|None}`. Пост без post_id (битая разметка) НЕ попадает в список — пропускается со счётчиком `skipped_no_id` (иначе один битый пост откатит всю пачку — известное свойство core). Тест: фикстура с битым постом — пачка записана без него.
+- `run_parse(conn, fetcher, source_limit=None) -> dict`: выбирает источники `status IN ('candidate','verified')` в порядке `score DESC, username ASC` (стабильно), лимит — первые N. Для каждого: GET `https://t.me/s/<username>` ЧЕРЕЗ переданный fetcher (инъекция обязательна — тесты без сети), обработка исходов:
+  - outcome ok + not_found в разметке (или 404) → `set_source_status dead`, посты не пишутся, счётчик dead;
+  - outcome redirect → redirect НЕ фолловится fetcher'ом по контракту core; для t.me/s редирект — аномалия: источник пропускается со счётчиком `skipped_redirect`, НЕ dead;
+  - outcome network_error/refused_blocked/refused_budget/captcha → пропуск со счётчиком по типу, статус источника НЕ меняется (transient ≠ dead — тест: 429 не делает источник dead);
+  - ok → upsert_source (title/subscribers/description), upsert_posts пачкой, счётчики.
+  - Возврат dict: `{'sources_ok': int, 'dead': int, 'skipped': dict, 'posts_new': int, 'requests': int}` (состав счётчиков зафиксировать в тесте).
+- Пагинация: только если recon подтвердил механизм `?before=`; лимит страниц на источник — параметр `max_pages=1` по умолчанию (v1 собирает видимое). Превышение — не ошибка.
 
-Вход — текст поста/описания; выход — список кандидатов с полями: тип (channel/bot/user/invite/link — ЭВРИСТИКА по контексту и суффиксу имени, не гарантия: оканчивается на bot → bot; ключевое слово-канал → channel; неопределённое → link), handle/url нормализованный, сработавшие ключевые слова, контекст-фрагмент (≤200 символов). key лида — `<type>:<normalized>` по контракту core-spec v2. **Контекст-фрагмент (≤200 символов) передаётся в upsert_lead параметром context (core-spec v2.1) и сохраняется в leads.context.** Гео-теги — только из канонического списка: gcash, bkash, nagad, upi, pix, usdt, bank_transfer.
+## Контракт extract.py — детерминированный
 
-- Ключевые слова-затравки (расширяемый список в коде, латиница+кириллица, casefold): mobcash, cash agent, payment agent, cashier, кассир, касса, депозит, вывод, пополнение, выплаты, deposits, withdrawals, p2p, agent program.
-- Контакты: @username, t.me-ссылки, упоминания ботов (@..bot).
-- **Гео/язык-признаки:** платёжные слова по странам (GCash, bKash, Nagad, USDT, bank transfer, PIX, UPI) — записывать как теги кандидата.
-- Эвристика «это агент»: рядом с контактом в пределах 120 символов есть ключевое слово — сила срабатывания числом (для score.py).
+- `extract_leads(text: str) -> list[LeadCand]` — чистая функция. `LeadCand` dataclass: `type, handle, url, key, keywords, geo_tags, strength, context`.
+- **Извлечение контактов:** все `extract_tme_links` из текста + href-ссылки вида `t.me/...` из HTML-подобного текста (вход — уже plain text поста; если recon показал, что текст поста содержит `<a href>`, extract принимает и HTML — правило: сначала вытащить href t.me-ссылки regex'ом, затем plain-проход; документировать выбранное по фактам recon).
+- **Классификация типа (детерминированная, в порядке применения):** syntax=invite → `invite`; username оканчивается на `bot` → `bot`; рядом (в пределах окна 120 символов в любую сторону от конца контакта) есть слово `канал`/`channel`/`subscribe`/`подпис` → `channel`; ключевых слов рядом нет вообще → контакт НЕ становится лидом (отсев шума: лид = контакт + хотя бы одно ключевое слово CASH_KEYWORDS в окне); иначе → `link`. user — только для явного контекста «писать/контакт/pm/лс» в окне.
+- **strength** = число РАЗНЫХ сработавших CASH_KEYWORDS в окне (int 0..len), плюс 1 если есть geo-тег в тексте поста; диапазон и формула — в тестах.
+- **CASH_KEYWORDS с продуктивными формами** (word-boundary, casefold; фиксированный список): mobcash, cash agent, cash agents, payment agent, payment agents, cashier, cashiers, кассир, кассиры, касса, депозит, депозиты, вывод, выводы, пополнение, пополнения, выплата, выплаты, deposit, deposits, withdrawal, withdrawals, p2p, agent program.
+- **GEO_TAGS — канонический mapping** (lowercase ключи → тег): `gcash`→gcash, `bkash`→bkash, `nagad`→nagad, `upi`→upi, `pix`→pix, `usdt`→usdt, `bank transfer`/`банковский перевод`/`wire`→bank_transfer. В geo_tags пишутся только канонические формы.
+- **context** — фрагмент текста вокруг первого ключевого слова, ≤200 символов, обрезка по границе слова.
+- Несколько контактов в одном тексте — каждый свой LeadCand с собственным окном.
+- Эмодзи/RTL/HTML-сущности — не падают; сущности декодируются (`html.unescape`) перед матчингом (тест с `&amp;` и RTL-меткой).
 
-## Пограничные случаи (явные тесты)
+- `run_extract(conn) -> dict`: читает ВСЕ посты из БД и описания источников; для каждого текста — extract_leads; для кандидата: upsert_lead (core v2.1, с context), затем insert_lead_hit с `post_key=str(post_id)` (для описаний — `post_key='desc'`). **Идемпотентность — инвариант стыка:** повторный run_extract на той же БД не меняет НИЧЕГО (mentions не растут, хитов не прибавляется, keywords не дублируются) — контрпример в интеграционном тесте. Возврат `{'leads_new': int, 'hits_new': int, 'texts_processed': int}`.
+- **first_source_id** — source_id поста, где лид встретился впервые (upsert сам сохраняет первый по контракту core).
+- **Forwarded-контент:** если recon показал, что forwarded-посты размечены отдельно — источник пересылки (канал-оригинал) извлекается как кандидат syntax username_link и записывается В LEADS как остальные контакты (НЕ в sources — sources наполняет только collect; задокументированная граница сущностей). Если разметки нет — не реализовывать, записать в отчёт.
 
-- Пост без текста (только фото) — не падает.
-- Канал не существует/закрыт — статус в sources помечается dead, посты не пишутся. Инвариант: ручной verified повторным parse не сбрасывается (core-правило).
-- Пост со служебной пересылкой (forwarded из другого канала) — источник пересылки извлекается тоже.
-- Одинаковый контакт в нескольких постах — один лид, счётчик упоминаний растёт.
-- HTML-сущности, эмодзи, RTL-текст.
-- Дата поста парсится в ISO; не распарсилась — NULL, а не падение.
+## Предел попыток
 
-## Проверки и ограничения
+2 итерации на класс дефекта; неизвестный исход эвристики после 2 подходов — стоп и отчёт, не подбирать бесконечно.
 
-Как в collect-spec: pytest зелёный, сеть в тестах замокана, живой прогон не выполнять, отчёт worker_done с SHA.
+## Проверки и отчёт
+
+pytest зелёный целиком, сети в тестах нет, живой прогон запрещён. worker_done: outcome, SHA, числа pytest, что осталось.

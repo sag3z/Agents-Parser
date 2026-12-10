@@ -25,7 +25,7 @@
 **score источника** = `log10(subscribers + 1) * 2.0` (subscribers NULL/0 → вклад 0) `+ freshness` `+ keyword_hits * 1.5` `+ leads_part`, где:
 - `freshness` = 5.0 при последнем посте ≤7 суток от reference_time; 3.0 при ≤30 суток; 1.0 при ≤90 суток; иначе 0. Дата поста NULL или постов нет → 0.
 - `keyword_hits` = число слов из фиксированного списка CASH_KEYWORDS (ниже), найденных в description канала (word-boundary, как в norm.match_keywords), максимум 5.
-- `leads_part` = `min(count_first_leads, 20) * 0.5 + min(sum_mentions, 50) * 0.1`, где count_first_leads — число лидов с first_source_id = этот источник, sum_mentions — сумма их mentions. **Задокументированное ограничение v1:** повторная находка лида в другом канале не засчитывается тому каналу (нет таблицы occurrences) — известное приближение, принято оркестратором как достаточное для этапа seed-верификации.
+- `leads_part` = `min(distinct_leads, 20) * 0.5 + min(hits_count, 50) * 0.1`, где distinct_leads — число РАЗНЫХ лидов, у которых есть hit в lead_hits с source_id этого источника, hits_count — число этих хитов (core-spec v2.1, таблица lead_hits — метрика ТОЧНАЯ, повторная находка лида в другом канале засчитывается каждому каналу по его хитам).
 
 **score лида** = `min(strength, 10) * 1.0 + min(mentions, 20) * 0.3 + geo_bonus`, где:
 - `geo_bonus` = 3.0 если в geo_tags есть любой из `gcash,bkash,nagad,upi` (Азия); 2.0 при `pix` (Латам); 0 иначе. Теги сравниваются lowercase-строками из канонического списка ниже; несколько тегов не суммируются — берётся максимум.
