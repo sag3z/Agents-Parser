@@ -1,0 +1,5 @@
+Ты — исполнитель задачи core в проекте Agents-Parser. Прочти обязательно в этом порядке: AGENTS.md, ORCHESTRATOR_HANDOFF.md, .claude/skills/orch-executor/SKILL.md (или .agents/skills/), затем постановку docs/plans/2026-12-09-core-spec.md (актуальная версия в твоей ветке — v2.5) и docs/plans/2026-12-09-architecture.md.
+
+Ты работаешь в worktree core-devin, ветка feat/core-devin — только здесь, только файлы из постановки. Реализуй строго по контрактам постановки: db.py, norm.py, fetch.py, quality.py, cli.py-заглушки, тесты. Дисциплина — по orch-executor: неясное — вопрос оркестратору через ask ДО реализации, не угадывай; для логики тест раньше кода; «готово» — с доказательством свежего зелёного pytest. Сети в тестах нет, кроме loopback-исключения для enforce urllib по постановке. Реальная сеть в этой задаче запрещена полностью.
+
+По завершении: commit(ы) в ветке feat/core-devin, push в origin, затем worker_done с: outcome, SHA ветки, выводом pytest (числа), списком файлов, что не проверено, что осталось.
