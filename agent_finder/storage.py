@@ -90,29 +90,28 @@ HEADER = ("contact", "role", "score", "geo_signals", "language_guess", "first_se
 
 
 def lead_rows(conn) -> dict[str, list[tuple]]:
+    rows = {"cashier": [], "recruiter": []}
     records = {}
     for source, post_id, text, published, first, last in conn.execute("""
         SELECT source, post_id, text, published_at, first_seen, last_seen
         FROM observations ORDER BY source, post_id
     """):
         result = classify(text)
-        if result.role not in ("cashier", "recruiter", "affiliate"):
+        if result.role not in rows:
             continue
         key = (result.score, published or "", last, source, post_id)
         for candidate in _contacts(source, text, result.role):
-            previous = records.get(candidate)
+            identity = (result.role, candidate)
+            previous = records.get(identity)
             if previous is None:
-                records[candidate] = (key, source, post_id, text, published, result, first, last)
+                records[identity] = (key, source, post_id, text, published, result, first, last)
             else:
                 best = (key, source, post_id, text, published, result) if key > previous[0] else previous[:6]
-                records[candidate] = (*best, min(first, previous[6]), max(last, previous[7]))
+                records[identity] = (*best, min(first, previous[6]), max(last, previous[7]))
 
-    rows = {"cashier": [], "recruiter": []}
-    for candidate, (_, source, post_id, text, published, result, first, last) in records.items():
-        if result.role not in rows:
-            continue
+    for (role, candidate), (_, source, post_id, text, published, result, first, last) in records.items():
         evidence = f"https://t.me/{source}" + (f"/{post_id}" if post_id else "")
-        rows[result.role].append((
+        rows[role].append((
             f"https://t.me/{candidate}", result.role, result.score, ",".join(result.geo), result.language,
             first, last, source, evidence, published or "", ",".join(result.reasons), text[:500],
         ))

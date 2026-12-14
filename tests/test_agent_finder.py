@@ -124,6 +124,22 @@ def test_export_uses_best_evidence_and_recomputes_after_edit(tmp_path):
         assert contact[8] == "https://t.me/example_source/3"
 
 
+def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
+    source = "example_mixed"
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (
+            Observation(source, 1, "I personally pay your winnings via USDT."),
+            Observation(source, 2, "Affiliate program: promo code."),
+        )))
+        rows = lead_rows(conn)
+        assert [row[8] for row in rows["cashier"]] == [f"https://t.me/{source}/1"]
+        assert rows["recruiter"] == []
+        store_batch(conn, Batch("public", (Observation(source, 3, "Become an agent."),)))
+        rows = lead_rows(conn)
+        assert [row[8] for row in rows["cashier"]] == [f"https://t.me/{source}/1"]
+        assert [row[8] for row in rows["recruiter"]] == [f"https://t.me/{source}/3"]
+
+
 def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
     db = tmp_path / "v2.db"
     received = []
