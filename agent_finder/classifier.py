@@ -71,7 +71,7 @@ LOCAL_REFUSAL = re.compile(
     r"|(?:ไม่(?:รับ|รองรับ|ให้บริการ)?|งด)\s*(?:รับฝาก|ฝาก(?:เงิน)?|ถอน(?:เงิน)?)"
     r"|(?:không|chưa|ngừng|từ\s+chối)\s+(?:(?:nhận|hỗ\s+trợ|xử\s+lý|cung\s+cấp)\s+)*(?:nạp|rút)\s+tiền"
 )
-LOCAL_CONTACT = re.compile(r"ください|私訊|私信|문의|ทักแชท|nhắn\s+tin")
+LOCAL_CONTACT = r"ください|私訊|私信|문의|ทักแชท|nhắn\s+tin"
 LOCAL_RECRUIT = re.compile(r"代理店?募集|招募代理|招代理|대리점\s*모집|รับสมัครตัวแทน|tuyển\s+đại\s+lý")
 
 
@@ -79,9 +79,10 @@ def _pattern(rule: str) -> re.Pattern:
     return re.compile(r"(?<!\w)(?:" + rule + r")(?!\w)")
 
 
+_CONTACT_CTA = re.compile(r"(?:" + _pattern(CONTACT).pattern + "|" + LOCAL_CONTACT + r")")
 _PATTERNS = {rule: _pattern(rule) for rule in (
     SWEEPSTAKES_LOAD, SWEEPSTAKES_REDEEM, SWEEPSTAKES_ACTOR, SWEEPSTAKES_OFFER, SWEEPSTAKES_RECRUIT,
-    DEPOSIT, PAYOUT, CONTACT, DIRECT_SERVICE, AVAILABILITY, CASHIER_CONTEXT, RECRUIT, AFFILIATE, SELF_PAYOUT,
+    DEPOSIT, PAYOUT, DIRECT_SERVICE, AVAILABILITY, CASHIER_CONTEXT, RECRUIT, AFFILIATE, SELF_PAYOUT,
     NEGATIVE_SERVICE, GENERAL_PAYMENTS, *LANGUAGES.values(),
 )}
 _SCRIPTS = {"ru": re.compile("[а-яё]"), "hi": re.compile("[\u0900-\u097f]"), "bn": re.compile("[\u0980-\u09ff]")}
@@ -122,12 +123,16 @@ def _language(text: str) -> str:
     return max(counts, key=counts.__getitem__) if any(counts.values()) else "und"
 
 
+def _normalize(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
 def has_contact_cta(text: str) -> bool:
-    return bool(_PATTERNS[CONTACT].search(" ".join(unicodedata.normalize("NFKC", text).casefold().split())))
+    return bool(_CONTACT_CTA.search(_normalize(text)))
 
 
 def classify(text: str) -> Classification:
-    normalized = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+    normalized = _normalize(text)
 
     def has(rule: str) -> bool:
         return bool(_PATTERNS[rule].search(normalized))
@@ -143,7 +148,7 @@ def classify(text: str) -> Classification:
     sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and "US" in geo and has(SWEEPSTAKES_OFFER)
     deposit = has(DEPOSIT) or bool(LOCAL_DEPOSIT.search(normalized)) or sweepstakes_service
     payout = has(PAYOUT) or bool(LOCAL_PAYOUT.search(normalized)) or sweepstakes_service
-    contact = has(CONTACT) or bool(LOCAL_CONTACT.search(normalized))
+    contact = bool(_CONTACT_CTA.search(normalized))
     local_offer = bool(LOCAL_OFFER.search(normalized))
     direct = has(DIRECT_SERVICE) or local_offer or sweepstakes_service
     availability = has(AVAILABILITY)

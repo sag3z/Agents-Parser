@@ -158,6 +158,22 @@ def test_search_prioritizes_us_and_asia_but_allows_later_markets():
         cli._queries(parser.parse_args(["search", "--language", "ko"]))
 
 
+@pytest.mark.parametrize("text", [
+    "1xBet 入金・出金を代行します。PayPay対応。連絡ください",
+    "1xBet 입금과 출금 대행합니다. 카카오페이 문의",
+    "1xBet儲值與提款，代辦，支援街口支付，請私訊",
+    "1xBet รับฝากและถอนผ่านพร้อมเพย์ ทักแชท",
+    "1xBet nhận nạp tiền và rút tiền qua MoMo. Nhắn tin",
+])
+def test_export_keeps_handles_named_by_local_contact_ctas(tmp_path, text):
+    with open_store(tmp_path / "test.db") as conn:
+        observation = Observation("example_source", 1, f"{text}: @example_contact")
+        store_batch(conn, Batch("public", (observation,)))
+        assert {row[0] for row in lead_rows(conn)["cashier"]} == {
+            "https://t.me/example_source", "https://t.me/example_contact",
+        }
+
+
 def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
     db = tmp_path / "v2.db"
     received = []
