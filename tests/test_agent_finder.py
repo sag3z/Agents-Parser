@@ -191,6 +191,38 @@ def test_cashier_cta_does_not_assign_role_to_other_mentions(tmp_path):
         }
 
 
+@pytest.mark.parametrize("warning", [
+    "Beware of fake contact",
+    "Beware of impersonators posing as support. Do not DM",
+    "Cuidado con perfiles falsos: no respondas por DM",
+    "Atenção a perfis falsos: não fale comigo",
+    "Остерегайтесь мошенников, поддельный контакт",
+    "Fraud se savdhan, sampark",
+    "প্রতারক থেকে সাবধান, যোগাযোগ",
+    "Mag-ingat sa pekeng account, huwag i-message",
+    "なりすましにご注意",
+    "なりすましにご注意ください",
+    "小心假冒帳號，請勿私訊",
+    "사칭 계정 주의, 문의",
+    "ระวังบัญชีปลอม อย่าทักแชท",
+    "Cảnh giác tài khoản giả mạo, đừng nhắn tin",
+])
+def test_export_does_not_attribute_contacts_named_in_warnings(tmp_path, warning):
+    offer = "1xBet: I process deposits and withdrawals via UPI."
+    warning_post = f"{offer}\n{warning}: @example_fake"
+    assert "contact_cta" not in classify(warning_post).reasons
+    text = f"{warning_post}\nDM me: @example_help"
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (Observation("example_cashier", 1, text),)))
+        rows = lead_rows(conn)["cashier"]
+        assert {row[0] for row in rows} == {"https://t.me/example_cashier", "https://t.me/example_help"}
+
+
+def test_sweepstakes_warning_does_not_count_as_an_offer():
+    warning = "Juwa distributor warning: Beware of impersonators. Do not DM for loads and redemptions via Cash App."
+    assert classify(warning).role == "other"
+
+
 def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
     source = "example_mixed"
     with open_store(tmp_path / "test.db") as conn:

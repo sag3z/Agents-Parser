@@ -98,6 +98,16 @@ _ADJACENT_CONTACT_CTA = re.compile(
     r"(?:" + _CONTACT_CTA.pattern + "|" + _pattern(r"(?:dm|pm)\s+(?:me|us)|contact|контакт").pattern + r")"
     r"(?:\s+on\s+telegram)?[\s:–—-]*$"
 )
+_CONTACT_CLAUSE_BREAK = re.compile(r"[.!?;。！？；\r\n]")
+_CONTACT_WARNING = re.compile(
+    _pattern(
+        r"beware|impersonators?|scamm?ers?|fake\s+(?:accounts?|contacts?|profiles?)|"
+        r"cuidado|estafa\w*|atenção|golpistas?|остерегай\w*|мошенник\w*|"
+        r"savdhaan|savdhan|satark|shabdhan|sabdhan|mag[- ]ingat|huwag|cảnh\s+giác|giả\s+mạo"
+    ).pattern
+    + r"|(?:do\s+not|don['’]t)\s+$"
+    r"|सावधान|धोखेबाज़|সাবধান|প্রতারক|なりすまし|ご注意|詐欺|假冒|冒充|請勿|请勿|사칭|주의|ระวัง|บัญชีปลอม"
+)
 _EAST_ASIAN_SCRIPTS = {
     "ja": re.compile("[\u3040-\u30ff]"),
     "ko": re.compile("[\uac00-\ud7af]"),
@@ -135,16 +145,25 @@ def _language(text: str) -> str:
     return max(counts, key=counts.__getitem__) if any(counts.values()) else "und"
 
 
-def _normalize(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+def _has_contact_cta(text: str, pattern: re.Pattern) -> bool:
+    for match in pattern.finditer(text):
+        prefix = _CONTACT_CLAUSE_BREAK.split(text[:match.start()])[-1]
+        if not _CONTACT_WARNING.search(prefix):
+            return True
+    return False
 
 
 def has_adjacent_contact_cta(prefix: str) -> bool:
-    return bool(_ADJACENT_CONTACT_CTA.search(unicodedata.normalize("NFKC", prefix).casefold()))
+    return _has_contact_cta(_fold(prefix), _ADJACENT_CONTACT_CTA)
 
 
 def classify(text: str) -> Classification:
-    normalized = _normalize(text)
+    folded = _fold(text)
+    normalized = " ".join(folded.split())
 
     def has(rule: str) -> bool:
         return bool(_PATTERNS[rule].search(normalized))
@@ -157,8 +176,10 @@ def classify(text: str) -> Classification:
     payment = bool(geo) or has(GENERAL_PAYMENTS)
     if platform and load_redeem and "US" not in geo:
         geo = ("US", *geo)
-    contact = bool(_CONTACT_CTA.search(normalized))
-    sweepstakes_offer = has(SWEEPSTAKES_OFFER) or (has(SWEEPSTAKES_HANDLING) and contact)
+    contact = _has_contact_cta(folded, _CONTACT_CTA)
+    sweepstakes_offer = _has_contact_cta(folded, _PATTERNS[SWEEPSTAKES_OFFER]) or (
+        has(SWEEPSTAKES_HANDLING) and contact
+    )
     sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and "US" in geo and sweepstakes_offer
     deposit = has(DEPOSIT) or bool(LOCAL_DEPOSIT.search(normalized)) or sweepstakes_service
     payout = has(PAYOUT) or bool(LOCAL_PAYOUT.search(normalized)) or sweepstakes_service
