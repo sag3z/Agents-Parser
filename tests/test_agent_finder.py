@@ -168,8 +168,12 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
                             date=datetime.now(timezone.utc))
     forwarded = types.Channel(id=3, title="Forward", photo=types.ChatPhotoEmpty(),
                               date=datetime.now(timezone.utc), username="example_forward")
-    message = types.Message(id=17, peer_id=types.PeerChannel(1), message="Text",
-                            fwd_from=types.MessageFwdHeader(datetime.now(timezone.utc), from_id=types.PeerChannel(3)))
+    original_date = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    offer = "1xbet: I process deposits and withdrawals via UPI."
+    message = types.Message(id=17, peer_id=types.PeerChannel(1), message=offer,
+                            fwd_from=types.MessageFwdHeader(original_date, from_id=types.PeerChannel(3), channel_post=9))
+    unknown_forward = types.Message(id=19, peer_id=types.PeerChannel(1), message=offer,
+                                    fwd_from=types.MessageFwdHeader(original_date, from_id=types.PeerChannel(2)))
     hidden = types.Message(id=18, peer_id=types.PeerChannel(2), message="Must not store")
     calls = []
 
@@ -178,10 +182,10 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
         if isinstance(request, functions.contacts.ResolveUsernameRequest):
             return SimpleNamespace(chats=[public, private], peer=types.PeerChannel(1))
         if isinstance(request, functions.messages.GetHistoryRequest):
-            return SimpleNamespace(chats=[forwarded, private], messages=[message, hidden])
+            return SimpleNamespace(chats=[forwarded, private], messages=[message, hidden, unknown_forward])
         if isinstance(request, functions.channels.GetFullChannelRequest):
             return SimpleNamespace(full_chat=SimpleNamespace(about="Public bio"))
-        return SimpleNamespace(chats=[public, private], messages=[message, hidden])
+        return SimpleNamespace(chats=[public, forwarded, private], messages=[message, hidden, unknown_forward])
 
     async def run():
         reader = TelegramReader(client, functions, types, errors, sleep=lambda _: asyncio.sleep(0))
@@ -190,10 +194,11 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
         return search, crawl
 
     search, crawl = asyncio.run(run())
-    assert search.discoveries == ("example_public",)
-    assert [o.source for o in search.observations] == ["example_public"]
+    assert search.discoveries == ("example_public", "example_forward")
+    forwarded_observation = Observation("example_forward", 9, offer, original_date.isoformat())
+    assert search.observations == (forwarded_observation,)
     assert crawl.discoveries == ("example_forward",)
-    assert [o.text for o in crawl.observations] == ["Public bio", "Text"]
+    assert crawl.observations == (Observation("example_public", 0, "Public bio"), forwarded_observation)
     assert isinstance(calls[0], functions.contacts.SearchRequest)
     assert isinstance(calls[1], functions.messages.SearchGlobalRequest) and calls[1].broadcasts_only
     assert isinstance(calls[3], functions.messages.GetHistoryRequest)

@@ -146,16 +146,22 @@ class TelegramReader:
             owner = channels.get(getattr(message.peer_id, "channel_id", None))
             if owner is None or (source is not None and owner.username.lower() != source):
                 continue
+            post_id, date = message.id, message.date
+            if message.fwd_from is not None:
+                forwarded = message.fwd_from
+                origin = channels.get(getattr(forwarded.from_id, "channel_id", None))
+                if origin is None:
+                    continue
+                discoveries[origin.username.lower()] = None
+                if not forwarded.channel_post:
+                    continue
+                owner, post_id, date = origin, forwarded.channel_post, forwarded.date
             text = message.message or ""
             for entity in message.entities or ():
                 if isinstance(entity, self.types.MessageEntityTextUrl) and username(entity.url) is not None:
                     text += "\n" + entity.url
-            forwarded = getattr(message.fwd_from, "from_id", None)
-            forwarded_channel = channels.get(getattr(forwarded, "channel_id", None))
-            if forwarded_channel is not None:
-                discoveries[forwarded_channel.username.lower()] = None
-            published = message.date.isoformat() if isinstance(message.date, datetime) else None
-            observations.append(Observation(owner.username.lower(), message.id, text, published))
+            published = date.isoformat() if isinstance(date, datetime) else None
+            observations.append(Observation(owner.username.lower(), post_id, text, published))
         return Batch("public", tuple(observations), tuple(discoveries))
 
     async def search(self, query: str, limit: int) -> Batch:
