@@ -28,6 +28,17 @@ def test_roles_conflicts_and_locality():
     assert classify("Magdeposit at magwithdraw agad sa 1win via GCash. Chat mo ako.").language == "tl"
 
 
+@pytest.mark.parametrize("denial", [
+    "I do not pay out winnings.",
+    "We don't pay out.",
+    "We don’t personally pay out your winnings.",
+])
+def test_explicit_payout_denial_overrides_positive_payment_signals(denial):
+    base = "1xBet: I handle deposits and withdrawals via UPI. Contact me."
+    assert classify(base).role == "cashier"
+    assert classify(f"{base} {denial} The bookmaker handles winnings.").role == "other"
+
+
 def test_evaluation_reports_confusion(tmp_path):
     dataset = tmp_path / "sample.jsonl"
     dataset.write_text(
