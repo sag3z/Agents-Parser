@@ -28,6 +28,17 @@ def test_roles_conflicts_and_locality():
     assert classify("Magdeposit at magwithdraw agad sa 1win via GCash. Chat mo ako.").language == "tl"
 
 
+@pytest.mark.parametrize("denial", [
+    "I do not pay out winnings.",
+    "We don't pay out.",
+    "We don’t personally pay out your winnings.",
+])
+def test_explicit_payout_denial_overrides_positive_payment_signals(denial):
+    base = "1xBet: I handle deposits and withdrawals via UPI. Contact me."
+    assert classify(base).role == "cashier"
+    assert classify(f"{base} {denial} The bookmaker handles winnings.").role == "other"
+
+
 def test_priority_markets_identify_local_service_offers_and_geo_hints():
     rows = [json.loads(line) for line in Path(cli.LABELED).read_text(encoding="utf-8").splitlines()]
     priority_samples = [row for row in rows if "geo" in row]
@@ -78,7 +89,26 @@ def test_public_reader_unknown_then_success_and_throttle():
     assert len(result.observations) == 2
 
 
-@pytest.mark.parametrize("status, body", [(403, b""), (429, b""), (200, b"captcha")])
+def test_public_reader_ignores_post_keywords_and_source_local_forbidden():
+    public = (
+        b'<div class="tgme_channel_info"><div class="tgme_channel_info_description">'
+        b'Contact us if you see captcha, cloudflare, or are you a robot. '
+        b'</div></div>'
+    )
+    responses = iter([(200, {}, public), (403, {}, b"Forbidden"), (200, {}, public)])
+    reader = PublicReader(transport=lambda *a, **kw: next(responses), sleep=lambda _: None)
+    assert reader.read("example_public", 1).status == "public"
+    assert reader.read("example_forbidden", 1).status == "unknown"
+    assert reader.read("example_other", 1).status == "public"
+
+
+@pytest.mark.parametrize("status, body", [
+    (429, b""), (403, b'<html><form id="challenge-form"></form></html>'),
+    (200, b'<html><head><title>Just a moment...</title></head></html>'),
+    (403, b'<html><head><title>Just a moment</title></head></html>'),
+    (403, b'<html><head><title>DDoS-Guard</title></head></html>'),
+    (503, b'<html><head><title>Attention Required! | Cloudflare</title></head></html>'),
+])
 def test_public_reader_stops_without_retry(status, body):
     calls = []
 
@@ -119,6 +149,35 @@ def test_export_uses_best_evidence_and_recomputes_after_edit(tmp_path):
         store_batch(conn, Batch("public", (Observation("example_source", 4, "Edited: no offer."),)))
         contact = next(row for row in lead_rows(conn)["cashier"] if row[0].endswith("/example_contact"))
         assert contact[8] == "https://t.me/example_source/3"
+
+
+def test_cashier_cta_does_not_assign_role_to_other_mentions(tmp_path):
+    source = "example_cashier"
+    offer = (
+        "See @example_news for updates. 1xBet: I process deposits and withdrawals via UPI. "
+        "DM us: @example_help. For results follow @example_results."
+    )
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (Observation(source, 1, offer),)))
+        assert {row[0] for row in lead_rows(conn)["cashier"]} == {
+            "https://t.me/example_cashier", "https://t.me/example_help",
+        }
+
+
+def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
+    source = "example_mixed"
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (
+            Observation(source, 1, "I personally pay your winnings via USDT."),
+            Observation(source, 2, "Affiliate program: promo code."),
+        )))
+        rows = lead_rows(conn)
+        assert [row[8] for row in rows["cashier"]] == [f"https://t.me/{source}/1"]
+        assert rows["recruiter"] == []
+        store_batch(conn, Batch("public", (Observation(source, 3, "Become an agent."),)))
+        rows = lead_rows(conn)
+        assert [row[8] for row in rows["cashier"]] == [f"https://t.me/{source}/1"]
+        assert [row[8] for row in rows["recruiter"]] == [f"https://t.me/{source}/3"]
 
 
 def test_search_prioritizes_us_and_asia_but_allows_later_markets():
@@ -171,7 +230,7 @@ def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
         assert pending(conn, 1) == ["example_source"]
 
 
-def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
+def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel(tmp_path):
     pytest.importorskip("telethon")
     from telethon import errors, functions, types
 
@@ -181,8 +240,12 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
                             date=datetime.now(timezone.utc))
     forwarded = types.Channel(id=3, title="Forward", photo=types.ChatPhotoEmpty(),
                               date=datetime.now(timezone.utc), username="example_forward")
-    message = types.Message(id=17, peer_id=types.PeerChannel(1), message="Text",
-                            fwd_from=types.MessageFwdHeader(datetime.now(timezone.utc), from_id=types.PeerChannel(3)))
+    original_date = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    offer = "1xbet: I process deposits and withdrawals via UPI."
+    message = types.Message(id=17, peer_id=types.PeerChannel(1), message=offer,
+                            fwd_from=types.MessageFwdHeader(original_date, from_id=types.PeerChannel(3), channel_post=9))
+    unknown_forward = types.Message(id=19, peer_id=types.PeerChannel(1), message=offer,
+                                    fwd_from=types.MessageFwdHeader(original_date, from_id=types.PeerChannel(2)))
     hidden = types.Message(id=18, peer_id=types.PeerChannel(2), message="Must not store")
     calls = []
 
@@ -191,10 +254,10 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
         if isinstance(request, functions.contacts.ResolveUsernameRequest):
             return SimpleNamespace(chats=[public, private], peer=types.PeerChannel(1))
         if isinstance(request, functions.messages.GetHistoryRequest):
-            return SimpleNamespace(chats=[forwarded, private], messages=[message, hidden])
+            return SimpleNamespace(chats=[forwarded, private], messages=[message, hidden, unknown_forward])
         if isinstance(request, functions.channels.GetFullChannelRequest):
             return SimpleNamespace(full_chat=SimpleNamespace(about="Public bio"))
-        return SimpleNamespace(chats=[public, private], messages=[message, hidden])
+        return SimpleNamespace(chats=[public, forwarded, private], messages=[message, hidden, unknown_forward])
 
     async def run():
         reader = TelegramReader(client, functions, types, errors, sleep=lambda _: asyncio.sleep(0))
@@ -203,13 +266,23 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
         return search, crawl
 
     search, crawl = asyncio.run(run())
-    assert search.discoveries == ("example_public",)
-    assert [o.source for o in search.observations] == ["example_public"]
+    assert search.discoveries == ("example_public", "example_forward")
+    forwarded_observation = Observation("example_forward", 9, offer, original_date.isoformat(), from_forward=True)
+    assert search.observations == (forwarded_observation,)
     assert crawl.discoveries == ("example_forward",)
-    assert [o.text for o in crawl.observations] == ["Public bio", "Text"]
+    assert crawl.observations == (Observation("example_public", 0, "Public bio"), forwarded_observation)
     assert isinstance(calls[0], functions.contacts.SearchRequest)
     assert isinstance(calls[1], functions.messages.SearchGlobalRequest) and calls[1].broadcasts_only
     assert isinstance(calls[3], functions.messages.GetHistoryRequest)
+
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, search)
+        row = "SELECT text FROM observations WHERE source='example_forward' AND post_id=9"
+        assert conn.execute(row).fetchone() == (offer,)
+        direct = Observation("example_forward", 9, "Edited: the service is closed.", original_date.isoformat())
+        store_batch(conn, Batch("public", (direct,)))
+        store_batch(conn, crawl)
+        assert conn.execute(row).fetchone() == (direct.text,)
 
 
 def test_api_stops_after_flood_wait():
