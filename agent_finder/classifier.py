@@ -52,6 +52,10 @@ _PATTERNS = {rule: _pattern(rule) for rule in (
     NEGATIVE_SERVICE, GENERAL_PAYMENTS, *PAYMENTS.values(), *LANGUAGES.values(),
 )}
 _SCRIPTS = {"ru": re.compile("[а-яё]"), "hi": re.compile("[\u0900-\u097f]"), "bn": re.compile("[\u0980-\u09ff]")}
+_ADJACENT_CONTACT_CTA = re.compile(
+    r"(?<!\w)(?:" + CONTACT + r"|(?:dm|pm)\s+(?:me|us)|contact|контакт)(?!\w)"
+    r"(?:\s+on\s+telegram)?[\s:–—-]*$"
+)
 
 
 @dataclass(frozen=True)
@@ -71,8 +75,8 @@ def _language(text: str) -> str:
     return max(counts, key=counts.__getitem__) if any(counts.values()) else "und"
 
 
-def has_contact_cta(text: str) -> bool:
-    return bool(_PATTERNS[CONTACT].search(" ".join(unicodedata.normalize("NFKC", text).casefold().split())))
+def has_adjacent_contact_cta(prefix: str) -> bool:
+    return bool(_ADJACENT_CONTACT_CTA.search(unicodedata.normalize("NFKC", prefix).casefold()))
 
 
 def classify(text: str) -> Classification:

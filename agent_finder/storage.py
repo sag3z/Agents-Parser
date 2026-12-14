@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .classifier import classify, has_contact_cta
+from .classifier import classify, has_adjacent_contact_cta
 from .sources import Batch, mentions
 
 
@@ -76,10 +76,10 @@ def _contacts(source: str, text: str, role: str):
     for candidate, start, end in mentions(text):
         if candidate in found or candidate.endswith("bot"):
             continue
-        local = text[max(0, start - 100):end + 60]
-        if not has_contact_cta(local):
+        prefix = text[max(0, start - 100):start]
+        if not has_adjacent_contact_cta(prefix):
             continue
-        nearby_role = classify(local).role
+        nearby_role = classify(prefix + text[start:end + 60]).role
         if nearby_role in (role, "other"):
             found.add(candidate)
             yield candidate

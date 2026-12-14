@@ -135,6 +135,19 @@ def test_export_uses_best_evidence_and_recomputes_after_edit(tmp_path):
         assert contact[8] == "https://t.me/example_source/3"
 
 
+def test_cashier_cta_does_not_assign_role_to_other_mentions(tmp_path):
+    source = "example_cashier"
+    offer = (
+        "See @example_news for updates. 1xBet: I process deposits and withdrawals via UPI. "
+        "DM us: @example_help. For results follow @example_results."
+    )
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (Observation(source, 1, offer),)))
+        assert {row[0] for row in lead_rows(conn)["cashier"]} == {
+            "https://t.me/example_cashier", "https://t.me/example_help",
+        }
+
+
 def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
     source = "example_mixed"
     with open_store(tmp_path / "test.db") as conn:
