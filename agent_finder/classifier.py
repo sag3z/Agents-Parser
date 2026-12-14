@@ -9,6 +9,14 @@ from dataclasses import dataclass
 
 ROLES = ("cashier", "recruiter", "affiliate", "other")
 BRAND = r"1\s*x\s*bet|melbet|1\s*win|mob\s*cash|mostbet|betwinner|parimatch|22bet"
+SWEEPSTAKES_PLATFORM = r"juwa|orion\s+stars|fire\s+kirin|game\s+vault|panda\s+master|ultra\s+panda|vb\s*link|milky\s+way"
+SWEEPSTAKES_LOAD = r"(?:re)?load(?:s|ing)?"
+SWEEPSTAKES_REDEEM = r"redeem(?:s|ing)?|redemptions?|cash\s*out"
+SWEEPSTAKES_ACTOR = r"distributors?|cashiers?"
+SWEEPSTAKES_RECRUIT = (
+    r"(?:become\s+an?\s+|looking\s+for\s+)(?:(?:" + SWEEPSTAKES_PLATFORM + r")\s+)?"
+    r"distributors?|distributors?\s+(?:wanted|needed)"
+)
 DEPOSIT = r"deposits?|депозит\w*|пополни\w*|dep[oó]sit\w*|recargas?|recarg[ae]\w*|recarga\w*|recharge|magdeposit|magload|jama|जमा|জমা"
 PAYOUT = r"withdraw\w*|pay\s*out|payouts?|cash\s*out|вывод\w*|вывед\w*|выпла\w*|retir\w*|saqu\w*|sacar|magwithdraw|nikal\w*|নিকাশ\w*|উত্তোলন\w*"
 CONTACT = r"dm|pm|inbox|message\s+(?:me|us)|contact\s+(?:me|us)|escr[ií]beme|manda\s+mensaje|fale\s+comigo|cham[ae]\s+no|пиши\w*|напиши\w*|в\s+личку|i-message|chat\s+mo|sampark|যোগাযোগ"
@@ -26,21 +34,37 @@ NEGATIVE_SERVICE = (
 )
 
 PAYMENTS = {
+    "US": r"cash\s*app|zelle|venmo|chime",
+    "JP": r"paypay|ペイペイ",
+    "KR": r"toss\s*pay|toss|kakao\s*pay|토스|카카오페이",
+    "TW": r"jko\s*pay|line\s*pay|街口支付|街口",
+    "HK": r"payme|fps\s*(?:payment|transfer|id)|(?<=via )fps|(?<=by )fps|轉數快|转数快",
+    "SG": r"paynow",
+    "MY": r"duitnow|tng|touch\s*['’]?n\s*go",
+    "TH": r"prompt\s*pay|true\s*money|พร้อมเพย์|ทรูมันนี่",
+    "VN": r"momo|zalo\s*pay",
     "BD": r"bkash|b\s*kash|nagad|rocket|বিকাশ|নগদ",
     "IN": r"upi|paytm|phonepe|gpay|यूपीआई",
     "PH": r"gcash|g\s*cash|maya|paymaya",
     "BR": r"pix",
     "KE": r"m\s*[-–]?\s*pesa",
 }
-GENERAL_PAYMENTS = r"usdt|erc20|trc20|bank\s+transfer|банковск\w*\s+перевод|transferencia\s+bancaria"
+GENERAL_PAYMENTS = r"usdt|erc20|trc20|bank\s+transfer|банковск\w*\s+перевод|transferencia\s+bancaria|apple\s*pay|pay\s*pal"
 LANGUAGES = {
-    "en": r"your|winnings|we\s+process|withdrawals?|deposits?|become|looking\s+for|message\s+me",
+    "en": r"your|winnings|we\s+process|withdrawals?|deposits?|become|looking\s+for|message\s+me|distributors?|cashiers?|redeem",
     "es": r"recarga|retiro\w*|escr[ií]beme|buscamos|ganancias|enlace|quieres|al\s+instante|afiliados",
     "pt": r"saque\w*|fa[cç]o|ganhos|fale|comigo|seja|b[oô]nus|procuramos|voc[eê]|cham[ae]\s+no",
     "hi-Latn": r"karo|turant|karen|chahiye|jama|sampark|bano|paise|nikal\w*",
     "bn-Latn": r"korun|kori|lagbe|niyog|banen|taka|jogajog",
     "tl": r"mabilis|agad|para\s+sa|magdeposit|magwithdraw|maging|chat\s+mo|nag(?:hahanap|re-recruit)",
+    "vi": r"nạp\s+tiền|rút\s+tiền|đại\s+lý|nhắn\s+tin",
 }
+
+LOCAL_DEPOSIT = re.compile(r"入金|儲值|储值|充值|入款|입금|ฝากเงิน|รับฝาก|nạp\s+tiền")
+LOCAL_PAYOUT = re.compile(r"出金|提款|提現|提现|출금|ถอน|rút\s+tiền")
+LOCAL_OFFER = re.compile(r"代行します|代辦|代办|대행합니다|รับฝาก|nhận\s+nạp")
+LOCAL_CONTACT = re.compile(r"ください|私訊|私信|문의|ทักแชท|nhắn\s+tin")
+LOCAL_RECRUIT = re.compile(r"代理店?募集|招募代理|招代理|대리점\s*모집|รับสมัครตัวแทน|tuyển\s+đại\s+lý")
 
 
 def _pattern(rule: str) -> re.Pattern:
@@ -48,14 +72,30 @@ def _pattern(rule: str) -> re.Pattern:
 
 
 _PATTERNS = {rule: _pattern(rule) for rule in (
-    BRAND, DEPOSIT, PAYOUT, CONTACT, DIRECT_SERVICE, AVAILABILITY, CASHIER_CONTEXT, RECRUIT, AFFILIATE, SELF_PAYOUT,
-    NEGATIVE_SERVICE, GENERAL_PAYMENTS, *PAYMENTS.values(), *LANGUAGES.values(),
+    SWEEPSTAKES_LOAD, SWEEPSTAKES_REDEEM, SWEEPSTAKES_ACTOR, SWEEPSTAKES_RECRUIT,
+    DEPOSIT, PAYOUT, CONTACT, DIRECT_SERVICE, AVAILABILITY, CASHIER_CONTEXT, RECRUIT, AFFILIATE, SELF_PAYOUT,
+    NEGATIVE_SERVICE, GENERAL_PAYMENTS, *LANGUAGES.values(),
 )}
 _SCRIPTS = {"ru": re.compile("[а-яё]"), "hi": re.compile("[\u0900-\u097f]"), "bn": re.compile("[\u0980-\u09ff]")}
 _ADJACENT_CONTACT_CTA = re.compile(
     r"(?<!\w)(?:" + CONTACT + r"|(?:dm|pm)\s+(?:me|us)|contact|контакт)(?!\w)"
     r"(?:\s+on\s+telegram)?[\s:–—-]*$"
 )
+_EAST_ASIAN_SCRIPTS = {
+    "ja": re.compile("[\u3040-\u30ff]"),
+    "ko": re.compile("[\uac00-\ud7af]"),
+    "th": re.compile("[\u0e00-\u0e7f]"),
+    "zh": re.compile("[\u3400-\u9fff]"),
+}
+
+
+def _ascii_token_pattern(rule: str) -> re.Pattern:
+    return re.compile(r"(?<![a-z0-9_])(?:" + rule + r")(?![a-z0-9_])")
+
+
+_BOOKMAKER = _ascii_token_pattern(BRAND)
+_SWEEPSTAKES_PLATFORM = _ascii_token_pattern(SWEEPSTAKES_PLATFORM)
+_PAYMENT_PATTERNS = {country: _ascii_token_pattern(rule) for country, rule in PAYMENTS.items()}
 
 
 @dataclass(frozen=True)
@@ -68,6 +108,9 @@ class Classification:
 
 
 def _language(text: str) -> str:
+    for name, pattern in _EAST_ASIAN_SCRIPTS.items():
+        if pattern.search(text):
+            return name
     counts = {language: len(pattern.findall(text)) for language, pattern in _SCRIPTS.items()}
     if any(counts.values()):
         return max(counts, key=counts.__getitem__)
@@ -85,26 +128,37 @@ def classify(text: str) -> Classification:
     def has(rule: str) -> bool:
         return bool(_PATTERNS[rule].search(normalized))
 
-    geo = tuple(country for country, methods in PAYMENTS.items() if has(methods))
+    geo = tuple(country for country, pattern in _PAYMENT_PATTERNS.items() if pattern.search(normalized))
     language = _language(normalized)
-    deposit, payout = has(DEPOSIT), has(PAYOUT)
-    contact, direct, availability = has(CONTACT), has(DIRECT_SERVICE), has(AVAILABILITY)
-    brand, payment = has(BRAND), bool(geo) or has(GENERAL_PAYMENTS)
+    bookmaker = bool(_BOOKMAKER.search(normalized))
+    platform = bool(_SWEEPSTAKES_PLATFORM.search(normalized))
+    load_redeem = has(SWEEPSTAKES_LOAD) and has(SWEEPSTAKES_REDEEM)
+    payment = bool(geo) or has(GENERAL_PAYMENTS)
+    if platform and load_redeem and "US" not in geo:
+        geo = ("US", *geo)
+    sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and ("US" in geo)
+    deposit = has(DEPOSIT) or bool(LOCAL_DEPOSIT.search(normalized)) or sweepstakes_service
+    payout = has(PAYOUT) or bool(LOCAL_PAYOUT.search(normalized)) or sweepstakes_service
+    contact = has(CONTACT) or bool(LOCAL_CONTACT.search(normalized))
+    local_offer = bool(LOCAL_OFFER.search(normalized))
+    direct = has(DIRECT_SERVICE) or local_offer or sweepstakes_service
+    availability = has(AVAILABILITY)
     own_payout = has(SELF_PAYOUT)
-    recruits, affiliates = has(RECRUIT), has(AFFILIATE)
+    recruits = has(RECRUIT) or has(SWEEPSTAKES_RECRUIT) or bool(LOCAL_RECRUIT.search(normalized))
+    affiliates = has(AFFILIATE)
 
     if recruits and not own_payout:
         return Classification("recruiter", 8, ("agent_recruitment",), geo, language)
 
     signals = (
         (deposit, 2, "deposit"), (payout, 3, "payout"), (own_payout, 5, "self_payout"),
-        (brand, 2, "bookmaker"), (payment, 1, "payment_method"),
+        (bookmaker, 2, "bookmaker"), (platform, 2, "sweepstakes_platform"), (payment, 1, "payment_method"),
         (contact, 1, "contact_cta"), (direct, 2, "direct_offer"), (availability, 1, "availability"),
     )
     score = sum(weight for present, weight, _ in signals if present)
     reasons = tuple(reason for present, _, reason in signals if present)
     player_offer = own_payout or (payout and ((direct and (deposit or contact)) or (deposit and availability and contact)))
-    relevant = brand or (payment and (own_payout or has(CASHIER_CONTEXT)))
+    relevant = bookmaker or sweepstakes_service or (payment and (own_payout or local_offer or has(CASHIER_CONTEXT)))
     if not has(NEGATIVE_SERVICE) and relevant and player_offer and score >= 6:
         return Classification("cashier", score, reasons, geo, language)
     if affiliates:

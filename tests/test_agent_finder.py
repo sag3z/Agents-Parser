@@ -39,6 +39,19 @@ def test_explicit_payout_denial_overrides_positive_payment_signals(denial):
     assert classify(f"{base} {denial} The bookmaker handles winnings.").role == "other"
 
 
+def test_priority_markets_identify_local_service_offers_and_geo_hints():
+    rows = [json.loads(line) for line in Path(cli.LABELED).read_text(encoding="utf-8").splitlines()]
+    priority_samples = [row for row in rows if "geo" in row]
+    assert {row["geo"] for row in priority_samples} == {"US", "JP", "KR", "TW", "HK", "SG", "MY", "TH", "VN"}
+    for row in priority_samples:
+        result = classify(row["text"])
+        assert (result.role, result.geo, result.language) == (row["role"], (row["geo"],), row["language"]), row["text"]
+    assert classify("Distributor: load/redeem via Cash App.").role == "cashier"
+    assert classify("Juwa distributor: load and redeem with PayPal.").geo == ("US",)
+    assert classify("The game runs at 144 FPS.").geo == ()
+    assert classify("Apple Pay and PayPal accepted at the bookstore.").geo == ()
+
+
 def test_evaluation_reports_confusion(tmp_path):
     dataset = tmp_path / "sample.jsonl"
     dataset.write_text(
@@ -51,7 +64,7 @@ def test_evaluation_reports_confusion(tmp_path):
     assert metrics["recruiter"]["recall"] == 0
     assert metrics["recruiter"]["precision"] is None
     assert metrics["other"]["precision"] == 0
-    assert sum(row["support"] for row in evaluate(Path(cli.LABELED)).values()) == 40
+    assert sum(row["support"] for row in evaluate(Path(cli.LABELED)).values()) == 52
 
 
 def test_public_reader_unknown_then_success_and_throttle():
@@ -165,6 +178,22 @@ def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
         rows = lead_rows(conn)
         assert [row[8] for row in rows["cashier"]] == [f"https://t.me/{source}/1"]
         assert [row[8] for row in rows["recruiter"]] == [f"https://t.me/{source}/3"]
+
+
+def test_search_prioritizes_us_and_asia_but_allows_later_markets():
+    parser = cli._parser()
+    pack = json.loads(cli.QUERIES.read_text(encoding="utf-8"))
+    assert pack["priority"] == ["US", "JP", "KR", "TW", "HK", "SG", "MY", "TH", "VN"]
+    assert cli._queries(parser.parse_args(["search"])) == [
+        "Juwa distributor load redeem Cash App", "1xbet 入金 出金 PayPay 代行",
+        "1xbet 입금 출금 카카오페이 대행",
+    ]
+    assert cli._queries(parser.parse_args(["search", "--geo", "BD", "--language", "bn-Latn"]))[0] == (
+        "1xbet bkash withdrawal"
+    )
+    assert cli._queries(parser.parse_args(["search", "--geo", "TW", "--language", "zh"]))[0].endswith("街口支付 代理")
+    with pytest.raises(ValueError):
+        cli._queries(parser.parse_args(["search", "--language", "ko"]))
 
 
 def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
