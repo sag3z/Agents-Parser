@@ -65,7 +65,23 @@ def test_public_reader_unknown_then_success_and_throttle():
     assert len(result.observations) == 2
 
 
-@pytest.mark.parametrize("status, body", [(403, b""), (429, b""), (200, b"captcha")])
+def test_public_reader_ignores_post_keywords_and_source_local_forbidden():
+    public = (
+        b'<div class="tgme_channel_info"><div class="tgme_channel_info_description">'
+        b'Contact us if you see captcha, cloudflare, or are you a robot. '
+        b'</div></div>'
+    )
+    responses = iter([(200, {}, public), (403, {}, b"Forbidden"), (200, {}, public)])
+    reader = PublicReader(transport=lambda *a, **kw: next(responses), sleep=lambda _: None)
+    assert reader.read("example_public", 1).status == "public"
+    assert reader.read("example_forbidden", 1).status == "unknown"
+    assert reader.read("example_other", 1).status == "public"
+
+
+@pytest.mark.parametrize("status, body", [
+    (429, b""), (403, b'<html><form id="challenge-form"></form></html>'),
+    (200, b'<html><head><title>Just a moment...</title></head></html>'),
+])
 def test_public_reader_stops_without_retry(status, body):
     calls = []
 

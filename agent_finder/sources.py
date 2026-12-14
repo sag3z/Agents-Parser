@@ -15,7 +15,7 @@ from getpass import GetPassWarning, getpass
 from pathlib import Path
 from warnings import catch_warnings, simplefilter
 
-from agents_parser.channel import parse_channel_page
+from agents_parser.channel import _iter_all, _parse_html, _visible_text, parse_channel_page
 from agents_parser.fetch import _urllib_transport
 from agents_parser.norm import parse_tme_link
 
@@ -56,6 +56,19 @@ class Batch:
     discoveries: tuple[str, ...] = ()
 
 
+def _is_challenge(html: str) -> bool:
+    for node in _iter_all(_parse_html(html)):
+        if node.tag == "title" and _visible_text(node).casefold() in {
+            "just a moment...", "just a moment…", "captcha", "are you a robot?",
+        }:
+            return True
+        if node.tag == "form" and node.attrs.get("id") == "challenge-form":
+            return True
+        if node.tag == "script" and (node.attrs.get("src") or "").startswith("/cdn-cgi/challenge-platform/"):
+            return True
+    return False
+
+
 class PublicReader:
     def __init__(self, *, transport=_urllib_transport, clock=time.monotonic, sleep=time.sleep):
         self._transport, self._clock, self._sleep = transport, clock, sleep
@@ -80,15 +93,13 @@ class PublicReader:
             self._stop = True
             raise CollectionStopped("Ошибка подключения к Telegram; сбор остановлен.") from exc
         html = raw.decode("utf-8", errors="replace")
-        if status in (403, 429) or any(marker in html[:65536].casefold() for marker in (
-            "cf-challenge", "captcha", "ddos-guard", "are you a robot",
-        )):
+        page = parse_channel_page(html) if status == 200 and len(raw) < 2_000_000 else None
+        if status == 429 or (
+            status in (200, 403, 503) and (page is None or page.not_found) and _is_challenge(html[:65536])
+        ):
             self._stop = True
             raise CollectionStopped("Telegram ограничил доступ; сбор остановлен без повтора.")
-        if status != 200 or len(raw) >= 2_000_000:
-            return Batch()
-        page = parse_channel_page(html)
-        if page.not_found:
+        if page is None or page.not_found:
             return Batch()
         observations = [Observation(source, 0, page.description or "")]
         observations.extend(Observation(source, p["post_id"], p["text"], p["date"])
