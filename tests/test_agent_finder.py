@@ -28,6 +28,33 @@ def test_roles_conflicts_and_locality():
     assert classify("Magdeposit at magwithdraw agad sa 1win via GCash. Chat mo ako.").language == "tl"
 
 
+def test_sweepstakes_guides_are_not_player_offers():
+    guide = "Our Juwa guide explains how a distributor can load and redeem with Cash App. DM us with questions."
+    assert classify(guide).role == "other"
+    assert classify("Juwa distributor: DM for loads and redemptions via Cash App.").role == "cashier"
+
+
+def test_sweepstakes_first_person_service_with_contact_is_a_player_offer():
+    offer = "Juwa distributor: I handle loads and redemptions via Cash App."
+    assert classify(f"{offer} DM me.").role == "cashier"
+    assert classify(offer).role == "other"
+
+
+@pytest.mark.parametrize("offer, refusal", [
+    ("1xBet儲值與提款，代辦，支援街口支付。", "不代辦"),
+    ("1xBet儲值與提款，代辦，支援街口支付。", "不提供代辦"),
+    ("1xBet儲值與提款，代辦，支援街口支付。", "沒有代辦"),
+    ("1xBetの入金・出金を代行します。PayPay対応。", "出金の代行はしません。"),
+    ("1xBet 입금과 출금 대행합니다. 카카오페이 문의.", "출금 대행하지 않습니다."),
+    ("1xBet รับฝากและถอนผ่านพร้อมเพย์ ทักแชทได้เลย", "ไม่รับฝาก"),
+    ("1xBet nhận nạp tiền và rút tiền qua MoMo.", "Không nhận nạp tiền."),
+])
+def test_local_payment_refusals_are_not_offers(offer, refusal):
+    assert classify(offer).role == "cashier"
+    denied = offer.replace("，代辦，", f"，{refusal}，") if "，代辦，" in offer else f"{offer} {refusal}"
+    assert classify(denied).role == "other"
+
+
 @pytest.mark.parametrize("denial", [
     "I do not pay out winnings.",
     "We don't pay out.",
@@ -46,7 +73,7 @@ def test_priority_markets_identify_local_service_offers_and_geo_hints():
     for row in priority_samples:
         result = classify(row["text"])
         assert (result.role, result.geo, result.language) == (row["role"], (row["geo"],), row["language"]), row["text"]
-    assert classify("Distributor: load/redeem via Cash App.").role == "cashier"
+    assert classify("Distributor: we load/redeem via Cash App.").role == "cashier"
     assert classify("Juwa distributor: load and redeem with PayPal.").geo == ("US",)
     assert classify("The game runs at 144 FPS.").geo == ()
     assert classify("Apple Pay and PayPal accepted at the bookstore.").geo == ()
@@ -164,6 +191,56 @@ def test_cashier_cta_does_not_assign_role_to_other_mentions(tmp_path):
         }
 
 
+@pytest.mark.parametrize("warning", [
+    "Beware of fake contact",
+    "Beware of impersonators posing as support. Do not DM",
+    "Cuidado con perfiles falsos: no respondas por DM",
+    "Atenção a perfis falsos: não fale comigo",
+    "Остерегайтесь мошенников, поддельный контакт",
+    "Fraud se savdhan, sampark",
+    "প্রতারক থেকে সাবধান, যোগাযোগ",
+    "Mag-ingat sa pekeng account, huwag i-message",
+    "なりすましにご注意",
+    "なりすましにご注意ください",
+    "小心假冒帳號，請勿私訊",
+    "사칭 계정 주의, 문의",
+    "ระวังบัญชีปลอม อย่าทักแชท",
+    "Cảnh giác tài khoản giả mạo, đừng nhắn tin",
+])
+def test_export_does_not_attribute_contacts_named_in_warnings(tmp_path, warning):
+    offer = "1xBet: I process deposits and withdrawals via UPI."
+    warning_post = f"{offer}\n{warning}: @example_fake"
+    assert "contact_cta" not in classify(warning_post).reasons
+    text = f"{warning_post}\nDM me: @example_help"
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (Observation("example_cashier", 1, text),)))
+        rows = lead_rows(conn)["cashier"]
+        assert {row[0] for row in rows} == {"https://t.me/example_cashier", "https://t.me/example_help"}
+
+
+def test_sweepstakes_warning_does_not_count_as_an_offer():
+    warning = "Juwa distributor warning: Beware of impersonators. Do not DM for loads and redemptions via Cash App."
+    assert classify(warning).role == "other"
+
+
+@pytest.mark.parametrize("offer", [
+    "Ignore scammers, we load and redeem via Cash App — DM",
+    "Ignore scammers, I handle loads and redemptions via Cash App, DM me",
+    "Beware of fake contact @example_fake, I handle loads and redemptions via Cash App, DM",
+    "I handle loads and redemptions via Cash App; beware of fake contact @example_fake, DM",
+])
+def test_sweepstakes_offer_and_contact_survive_preceding_warning(tmp_path, offer):
+    text = f"Juwa distributor: {offer} @example_help"
+    result = classify(text)
+    assert result.role == "cashier"
+    assert "contact_cta" in result.reasons
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (Observation("example_cashier", 1, text),)))
+        assert {row[0] for row in lead_rows(conn)["cashier"]} == {
+            "https://t.me/example_cashier", "https://t.me/example_help",
+        }
+
+
 def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
     source = "example_mixed"
     with open_store(tmp_path / "test.db") as conn:
@@ -194,6 +271,22 @@ def test_search_prioritizes_us_and_asia_but_allows_later_markets():
     assert cli._queries(parser.parse_args(["search", "--geo", "TW", "--language", "zh"]))[0].endswith("街口支付 代理")
     with pytest.raises(ValueError):
         cli._queries(parser.parse_args(["search", "--language", "ko"]))
+
+
+@pytest.mark.parametrize("text", [
+    "1xBet 入金・出金を代行します。PayPay対応。連絡ください",
+    "1xBet 입금과 출금 대행합니다. 카카오페이 문의",
+    "1xBet儲值與提款，代辦，支援街口支付，請私訊",
+    "1xBet รับฝากและถอนผ่านพร้อมเพย์ ทักแชท",
+    "1xBet nhận nạp tiền và rút tiền qua MoMo. Nhắn tin",
+])
+def test_export_keeps_handles_named_by_local_contact_ctas(tmp_path, text):
+    with open_store(tmp_path / "test.db") as conn:
+        observation = Observation("example_source", 1, f"{text}: @example_contact")
+        store_batch(conn, Batch("public", (observation,)))
+        assert {row[0] for row in lead_rows(conn)["cashier"]} == {
+            "https://t.me/example_source", "https://t.me/example_contact",
+        }
 
 
 def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
