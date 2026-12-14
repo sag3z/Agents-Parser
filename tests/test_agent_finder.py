@@ -1,0 +1,214 @@
+import asyncio
+import csv
+import json
+import sqlite3
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from agent_finder import cli
+from agent_finder.classifier import classify
+from agent_finder.evaluation import evaluate
+from agent_finder.sources import Batch, CollectionStopped, Observation, PublicReader, TelegramReader, _session_row
+from agent_finder.storage import export, lead_rows, open_store, pending, store_batch
+
+
+def test_roles_conflicts_and_locality():
+    direct = classify("Melbet: I personally pay your winnings via bKash and USDT. Contact me.")
+    assert (direct.role, direct.geo, direct.language) == ("cashier", ("BD",), "en")
+    assert "self_payout" in direct.reasons
+    assert classify("Become an agent: 1xbet deposit and instant withdrawal via bKash. DM").role == "recruiter"
+    assert classify("Deposit and instant withdrawal guide for 1xbet via bKash").role == "other"
+    assert classify("I handle deposits and withdrawals at a USDT exchange. DM").role == "other"
+    assert classify("Exclusive 1xBet referral code. Don't handle withdrawals.").role == "affiliate"
+    assert classify("Faço depósito e saque rápido no 1xbet via Pix. Fale comigo.").language == "pt"
+    assert classify("Magdeposit at magwithdraw agad sa 1win via GCash. Chat mo ako.").language == "tl"
+
+
+def test_evaluation_reports_confusion(tmp_path):
+    dataset = tmp_path / "sample.jsonl"
+    dataset.write_text(
+        '{"role":"cashier","text":"I process 1xbet deposits and withdrawals."}\n'
+        '{"role":"recruiter","text":"This text is not a recruiter."}\n',
+        encoding="utf-8",
+    )
+    metrics = evaluate(dataset)
+    assert metrics["cashier"] == {"support": 1, "predicted": 1, "true_positive": 1, "precision": 1, "recall": 1}
+    assert metrics["recruiter"]["recall"] == 0
+    assert metrics["recruiter"]["precision"] is None
+    assert metrics["other"]["precision"] == 0
+    assert sum(row["support"] for row in evaluate(Path(cli.LABELED)).values()) == 40
+
+
+def test_public_reader_unknown_then_success_and_throttle():
+    fixtures = iter([
+        (200, {}, b"<html>Unexpected page</html>"),
+        (200, {}, Path("tests/fixtures/channel_basic.html").read_bytes()),
+    ])
+    urls = []
+    waits = []
+
+    def transport(url, **kwargs):
+        urls.append(url)
+        return next(fixtures)
+
+    reader = PublicReader(transport=transport, clock=lambda: 0, sleep=waits.append)
+    assert reader.read("sample_page", 1) == Batch()
+    result = reader.read("sample_page", 1)
+    assert urls == ["https://t.me/s/sample_page"] * 2
+    assert waits == [3]
+    assert result.status == "public"
+    assert result.observations[0].post_id == 0
+    assert len(result.observations) == 2
+
+
+@pytest.mark.parametrize("status, body", [(403, b""), (429, b""), (200, b"captcha")])
+def test_public_reader_stops_without_retry(status, body):
+    calls = []
+
+    def transport(url, **kwargs):
+        calls.append(url)
+        return status, {}, body
+
+    reader = PublicReader(transport=transport)
+    with pytest.raises(CollectionStopped):
+        reader.read("sample_page", 1)
+    with pytest.raises(CollectionStopped):
+        reader.read("another_page", 1)
+    assert len(calls) == 1
+
+
+def test_export_uses_best_evidence_and_recomputes_after_edit(tmp_path):
+    with open_store(tmp_path / "test.db") as conn:
+        weak = "1xBet: I handle deposits and withdrawals. Contact me @example_contact."
+        strong = "=1xBet: I personally pay your winnings. I accept deposits and withdrawals via bKash 24/7. Contact me @example_contact."
+        late = "@example_second. " + "Other info. " * 20 + "I accept 1xBet deposits and withdrawals. DM @example_second."
+        store_batch(conn, Batch("public", (
+            Observation("example_source", 3, weak),
+            Observation("example_source", 4, strong),
+            Observation("example_source", 5, late),
+            Observation("example_recruit", 0, "Become an agent at 1xBet."),
+            Observation("example_affiliate", 0, "Affiliate program, promo code."),
+        )))
+        rows = lead_rows(conn)
+        by_contact = {row[0].rsplit("/", 1)[-1]: row for row in rows["cashier"]}
+        assert by_contact["example_contact"][8] == "https://t.me/example_source/4"
+        assert by_contact["example_second"][8] == "https://t.me/example_source/5"
+        counts = export(conn, tmp_path / "export")
+        assert counts == {"cashier": 3, "recruiter": 1}
+        with (tmp_path / "export/cashiers.csv").open(encoding="utf-8-sig", newline="") as handle:
+            data = list(csv.DictReader(handle, delimiter=";"))
+        assert data[0]["evidence"] == "'" + strong
+        assert {row["role"] for row in data} == {"cashier"}
+        store_batch(conn, Batch("public", (Observation("example_source", 4, "Edited: no offer."),)))
+        contact = next(row for row in lead_rows(conn)["cashier"] if row[0].endswith("/example_contact"))
+        assert contact[8] == "https://t.me/example_source/3"
+
+
+def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
+    db = tmp_path / "v2.db"
+    received = []
+
+    class SearchReader:
+        async def search(self, query, limit):
+            received.append((query, limit))
+            return Batch("public", discoveries=("example_source",))
+
+    @asynccontextmanager
+    async def fake_api():
+        yield SearchReader()
+
+    class CrawlReader:
+        def read(self, name, limit):
+            assert (name, limit) == ("example_source", 1)
+            return Batch("public", (Observation(name, 17, "1xbet: I process deposits and withdrawals via UPI."),))
+
+    monkeypatch.setattr(cli, "telegram_reader", fake_api)
+    monkeypatch.setattr(cli, "PublicReader", CrawlReader)
+    assert cli.main(["search", "--db", str(db), "--geo", "IN", "--query-limit", "1"]) == 0
+    assert received == [("1xbet UPI withdrawal", 10)]
+    assert cli.main(["crawl", "--db", str(db), "--posts", "1"]) == 0
+    assert cli.main(["export", "--db", str(db), "--out", str(tmp_path / "export")]) == 0
+    summary = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert summary == [
+        {"queries": 1, "sources": 1, "posts": 0},
+        {"public": 1, "unknown": 0, "observations": 1},
+        {"cashier": 1, "recruiter": 0},
+    ]
+    with open_store(db) as conn:
+        assert pending(conn, 1) == ["example_source"]
+
+
+def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
+    pytest.importorskip("telethon")
+    from telethon import errors, functions, types
+
+    public = types.Channel(id=1, title="Public", photo=types.ChatPhotoEmpty(),
+                           date=datetime.now(timezone.utc), username="example_public", access_hash=42)
+    private = types.Channel(id=2, title="Private", photo=types.ChatPhotoEmpty(),
+                            date=datetime.now(timezone.utc))
+    forwarded = types.Channel(id=3, title="Forward", photo=types.ChatPhotoEmpty(),
+                              date=datetime.now(timezone.utc), username="example_forward")
+    message = types.Message(id=17, peer_id=types.PeerChannel(1), message="Text",
+                            fwd_from=types.MessageFwdHeader(datetime.now(timezone.utc), from_id=types.PeerChannel(3)))
+    hidden = types.Message(id=18, peer_id=types.PeerChannel(2), message="Must not store")
+    calls = []
+
+    async def client(request):
+        calls.append(request)
+        if isinstance(request, functions.contacts.ResolveUsernameRequest):
+            return SimpleNamespace(chats=[public, private], peer=types.PeerChannel(1))
+        if isinstance(request, functions.messages.GetHistoryRequest):
+            return SimpleNamespace(chats=[forwarded, private], messages=[message, hidden])
+        if isinstance(request, functions.channels.GetFullChannelRequest):
+            return SimpleNamespace(full_chat=SimpleNamespace(about="Public bio"))
+        return SimpleNamespace(chats=[public, private], messages=[message, hidden])
+
+    async def run():
+        reader = TelegramReader(client, functions, types, errors, sleep=lambda _: asyncio.sleep(0))
+        search = await reader.search("test query", 10)
+        crawl = await reader.read("example_public", 10)
+        return search, crawl
+
+    search, crawl = asyncio.run(run())
+    assert search.discoveries == ("example_public",)
+    assert [o.source for o in search.observations] == ["example_public"]
+    assert crawl.discoveries == ("example_forward",)
+    assert [o.text for o in crawl.observations] == ["Public bio", "Text"]
+    assert isinstance(calls[0], functions.contacts.SearchRequest)
+    assert isinstance(calls[1], functions.messages.SearchGlobalRequest) and calls[1].broadcasts_only
+    assert isinstance(calls[3], functions.messages.GetHistoryRequest)
+
+
+def test_api_stops_after_flood_wait():
+    pytest.importorskip("telethon")
+    from telethon import errors, functions, types
+
+    calls = []
+
+    async def client(request):
+        calls.append(request)
+        raise errors.FloodWaitError(request, capture=12)
+
+    async def run():
+        reader = TelegramReader(client, functions, types, errors)
+        with pytest.raises(CollectionStopped, match="12"):
+            await reader.search("example", 10)
+        with pytest.raises(CollectionStopped):
+            await reader.search("example", 10)
+
+    asyncio.run(run())
+    assert len(calls) == 1
+
+
+def test_existing_session_file_is_opened_read_only(tmp_path):
+    path = tmp_path / "fake.session"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE sessions(dc_id, server_address, port, auth_key)")
+        conn.execute("INSERT INTO sessions VALUES(1, 'example.invalid', 443, X'ABCD')")
+    before = path.read_bytes()
+    assert _session_row(path) == (1, "example.invalid", 443, b"\xab\xcd")
+    assert path.read_bytes() == before
