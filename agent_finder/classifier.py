@@ -31,7 +31,12 @@ CASHIER_CONTEXT = r"cashiers?|cash\s+agents?|bookmakers?|mob\s*cash|кассир
 RECRUIT = r"become\s+(?:an?\s+|our\s+)?(?:payment\s+|cash\s+)?agent|looking\s+for\s+(?:\w+\s+){0,2}agents?|(?:agents?|cashiers?)\s+(?:wanted|needed)|recruit\w*\s+(?:cashiers?|agents?)|agent\s+(?:program|recruitment|registration)|apply\s+to\s+be\s+an?\s+agent|нуж(?:ен|ны)\s+(?:\w+\s+)?(?:агент\w*|кассир\w*)|ищ\w*\s+(?:\w+\s+)?(?:агент\w*|кассир\w*)|стань\s+агентом|набор\s+агентов|buscamos\s+(?:agentes|cajeros)|(?:s[eé]|convi[eé]rtete\s+en)\s+(?:un\s+)?agente|(?:seja|torne-se)\s+(?:um\s+)?agente|procuramos\s+agentes|agent\s+(?:bano|banen|chahiye|lagbe|niyog)|nag(?:hahanap|re-recruit)\s+ng\s+(?:mga\s+)?agent|maging\s+agent"
 AFFILIATE = r"affiliate\s+(?:program|marketing|link)|referral\s+(?:link|code)|promo\s*code|rev\s*share|cpa|партн[её]р\w*\s+программ\w*|промокод\w*|реферал\w*|enlace\s+de\s+(?:referido|afiliado)|c[oó]digo\s+promocional|link\s+de\s+(?:indica[cç][aã]o|afiliado)|c[oó]digo\s+de\s+b[oô]nus|bonus\s+code"
 SELF_PAYOUT = r"(?:i|we)\s+(?:personally\s+)?pay\s+(?:out\s+)?(?:your\s+|the\s+)?winnings|(?:я\s+)?сам\w*\s+выплачива\w*|выплачиваю\s+выигрыш\w*|pago\s+(?:tus\s+)?ganancias|pago\s+(?:seus\s+)?ganhos"
-NEGATIVE_SERVICE = r"(?:do\s+not|don't|never)\s+(?:handle|process|accept|offer|pay)\s+(?:your\s+)?(?:deposits?|withdrawals?|payouts?|winnings)|не\s+(?:принима\w*|выплачива\w*|обрабатыва\w*)\s+(?:депозит\w*|выигрыш\w*|выплат\w*)"
+NEGATIVE_SERVICE = (
+    r"(?:(?:do|does)\s+not|(?:don|doesn)['’]t|never)\s+(?:(?:personally|directly)\s+)?"
+    r"(?:pay\s+out(?=[.!?;,:]|$)|(?:handle|process|accept|offer|pay(?:\s+out)?)\s+"
+    r"(?:(?:your|the)\s+)?(?:deposits?|withdrawals?|payouts?|winnings))"
+    r"|не\s+(?:принима\w*|выплачива\w*|обрабатыва\w*)\s+(?:депозит\w*|выигрыш\w*|выплат\w*)"
+)
 
 PAYMENTS = {
     "US": r"cash\s*app|zelle|venmo|chime",
@@ -86,6 +91,10 @@ _PATTERNS = {rule: _pattern(rule) for rule in (
     NEGATIVE_SERVICE, GENERAL_PAYMENTS, *LANGUAGES.values(),
 )}
 _SCRIPTS = {"ru": re.compile("[а-яё]"), "hi": re.compile("[\u0900-\u097f]"), "bn": re.compile("[\u0980-\u09ff]")}
+_ADJACENT_CONTACT_CTA = re.compile(
+    r"(?:" + _CONTACT_CTA.pattern + "|" + _pattern(r"(?:dm|pm)\s+(?:me|us)|contact|контакт").pattern + r")"
+    r"(?:\s+on\s+telegram)?[\s:–—-]*$"
+)
 _EAST_ASIAN_SCRIPTS = {
     "ja": re.compile("[\u3040-\u30ff]"),
     "ko": re.compile("[\uac00-\ud7af]"),
@@ -127,8 +136,8 @@ def _normalize(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
-def has_contact_cta(text: str) -> bool:
-    return bool(_CONTACT_CTA.search(_normalize(text)))
+def has_adjacent_contact_cta(prefix: str) -> bool:
+    return bool(_ADJACENT_CONTACT_CTA.search(unicodedata.normalize("NFKC", prefix).casefold()))
 
 
 def classify(text: str) -> Classification:

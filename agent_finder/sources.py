@@ -15,7 +15,7 @@ from getpass import GetPassWarning, getpass
 from pathlib import Path
 from warnings import catch_warnings, simplefilter
 
-from agents_parser.channel import parse_channel_page
+from agents_parser.channel import _iter_all, _parse_html, _visible_text, parse_channel_page
 from agents_parser.fetch import _urllib_transport
 from agents_parser.norm import parse_tme_link
 
@@ -47,6 +47,7 @@ class Observation:
     post_id: int
     text: str
     published_at: str | None = None
+    from_forward: bool = False
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,22 @@ class Batch:
     status: str = "unknown"
     observations: tuple[Observation, ...] = ()
     discoveries: tuple[str, ...] = ()
+
+
+def _is_challenge(html: str) -> bool:
+    for node in _iter_all(_parse_html(html)):
+        if node.tag == "title":
+            title = _visible_text(node).casefold().rstrip(".…!? ")
+            if title in {
+                "just a moment", "captcha", "are you a robot", "ddos-guard",
+                "attention required! | cloudflare", "just a moment... | cloudflare",
+            }:
+                return True
+        if node.tag == "form" and node.attrs.get("id") == "challenge-form":
+            return True
+        if node.tag == "script" and (node.attrs.get("src") or "").startswith("/cdn-cgi/challenge-platform/"):
+            return True
+    return False
 
 
 class PublicReader:
@@ -80,15 +97,13 @@ class PublicReader:
             self._stop = True
             raise CollectionStopped("Ошибка подключения к Telegram; сбор остановлен.") from exc
         html = raw.decode("utf-8", errors="replace")
-        if status in (403, 429) or any(marker in html[:65536].casefold() for marker in (
-            "cf-challenge", "captcha", "ddos-guard", "are you a robot",
-        )):
+        page = parse_channel_page(html) if status == 200 and len(raw) < 2_000_000 else None
+        if status == 429 or (
+            status in (200, 403, 503) and (page is None or page.not_found) and _is_challenge(html[:65536])
+        ):
             self._stop = True
             raise CollectionStopped("Telegram ограничил доступ; сбор остановлен без повтора.")
-        if status != 200 or len(raw) >= 2_000_000:
-            return Batch()
-        page = parse_channel_page(html)
-        if page.not_found:
+        if page is None or page.not_found:
             return Batch()
         observations = [Observation(source, 0, page.description or "")]
         observations.extend(Observation(source, p["post_id"], p["text"], p["date"])
@@ -135,16 +150,22 @@ class TelegramReader:
             owner = channels.get(getattr(message.peer_id, "channel_id", None))
             if owner is None or (source is not None and owner.username.lower() != source):
                 continue
+            post_id, date = message.id, message.date
+            if message.fwd_from is not None:
+                forwarded = message.fwd_from
+                origin = channels.get(getattr(forwarded.from_id, "channel_id", None))
+                if origin is None:
+                    continue
+                discoveries[origin.username.lower()] = None
+                if not forwarded.channel_post:
+                    continue
+                owner, post_id, date = origin, forwarded.channel_post, forwarded.date
             text = message.message or ""
             for entity in message.entities or ():
                 if isinstance(entity, self.types.MessageEntityTextUrl) and username(entity.url) is not None:
                     text += "\n" + entity.url
-            forwarded = getattr(message.fwd_from, "from_id", None)
-            forwarded_channel = channels.get(getattr(forwarded, "channel_id", None))
-            if forwarded_channel is not None:
-                discoveries[forwarded_channel.username.lower()] = None
-            published = message.date.isoformat() if isinstance(message.date, datetime) else None
-            observations.append(Observation(owner.username.lower(), message.id, text, published))
+            published = date.isoformat() if isinstance(date, datetime) else None
+            observations.append(Observation(owner.username.lower(), post_id, text, published, message.fwd_from is not None))
         return Batch("public", tuple(observations), tuple(discoveries))
 
     async def search(self, query: str, limit: int) -> Batch:

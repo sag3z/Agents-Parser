@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .classifier import classify, has_contact_cta
+from .classifier import classify, has_adjacent_contact_cta
 from .sources import Batch, mentions
 
 
@@ -65,7 +65,9 @@ def store_batch(conn, batch: Batch, *, source: str | None = None, via: str = "se
                 INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(source, post_id) DO UPDATE SET
                     text=excluded.text, published_at=excluded.published_at, last_seen=excluded.last_seen
-            """, (observation.source, observation.post_id, observation.text, observation.published_at, now, now))
+                WHERE NOT ?
+            """, (observation.source, observation.post_id, observation.text, observation.published_at,
+                  now, now, observation.from_forward))
             for candidate, _, _ in mentions(observation.text):
                 _add_source(conn, candidate, f"mention:{observation.source}")
 
@@ -76,10 +78,10 @@ def _contacts(source: str, text: str, role: str):
     for candidate, start, end in mentions(text):
         if candidate in found or candidate.endswith("bot"):
             continue
-        local = text[max(0, start - 100):end + 60]
-        if not has_contact_cta(local):
+        prefix = text[max(0, start - 100):start]
+        if not has_adjacent_contact_cta(prefix):
             continue
-        nearby_role = classify(local).role
+        nearby_role = classify(prefix + text[start:end + 60]).role
         if nearby_role in (role, "other"):
             found.add(candidate)
             yield candidate
@@ -90,29 +92,28 @@ HEADER = ("contact", "role", "score", "geo_signals", "language_guess", "first_se
 
 
 def lead_rows(conn) -> dict[str, list[tuple]]:
+    rows = {"cashier": [], "recruiter": []}
     records = {}
     for source, post_id, text, published, first, last in conn.execute("""
         SELECT source, post_id, text, published_at, first_seen, last_seen
         FROM observations ORDER BY source, post_id
     """):
         result = classify(text)
-        if result.role not in ("cashier", "recruiter", "affiliate"):
+        if result.role not in rows:
             continue
         key = (result.score, published or "", last, source, post_id)
         for candidate in _contacts(source, text, result.role):
-            previous = records.get(candidate)
+            identity = (result.role, candidate)
+            previous = records.get(identity)
             if previous is None:
-                records[candidate] = (key, source, post_id, text, published, result, first, last)
+                records[identity] = (key, source, post_id, text, published, result, first, last)
             else:
                 best = (key, source, post_id, text, published, result) if key > previous[0] else previous[:6]
-                records[candidate] = (*best, min(first, previous[6]), max(last, previous[7]))
+                records[identity] = (*best, min(first, previous[6]), max(last, previous[7]))
 
-    rows = {"cashier": [], "recruiter": []}
-    for candidate, (_, source, post_id, text, published, result, first, last) in records.items():
-        if result.role not in rows:
-            continue
+    for (role, candidate), (_, source, post_id, text, published, result, first, last) in records.items():
         evidence = f"https://t.me/{source}" + (f"/{post_id}" if post_id else "")
-        rows[result.role].append((
+        rows[role].append((
             f"https://t.me/{candidate}", result.role, result.score, ",".join(result.geo), result.language,
             first, last, source, evidence, published or "", ",".join(result.reasons), text[:500],
         ))
