@@ -1,0 +1,9 @@
+{
+  "BD": {"bn-Latn": ["1xbet bkash withdrawal", "1xbet Nagad deposit korun", "MobCash taka withdrawal"]},
+  "IN": {"hi-Latn": ["1xbet UPI withdrawal", "Melbet jama karo", "1win paise nikalo"]},
+  "PH": {"tl": ["1win GCash magwithdraw", "Melbet GCash magdeposit"]},
+  "BR": {"pt": ["1xbet saque Pix", "faço depósito e saque 1win"]},
+  "LATAM": {"es": ["recarga y retiro 1xbet", "Melbet retiro al instante"]},
+  "KE": {"en": ["1xbet M-Pesa withdrawals", "Melbet deposit M-Pesa"]},
+  "GLOBAL": {"en": ["MobCash deposit and withdrawal", "1xBet I pay winnings", "1win USDT instant payouts"], "ru": ["1xbet пополнение и вывод", "MobCash сам выплачиваю", "кассир Melbet вывод"]}
+}
