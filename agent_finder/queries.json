@@ -1,0 +1,30 @@
+{
+  "priority": ["US", "JP", "KR", "TW", "HK", "SG", "MY", "TH", "VN"],
+  "US": {
+    "en": [
+      "Juwa distributor load redeem Cash App",
+      "Fire Kirin cashier cashout Zelle",
+      "Orion Stars distributor load redeem Venmo",
+      "Game Vault cashier load redeem Chime",
+      "Panda Master distributor cashout Apple Pay",
+      "Ultra Panda cashier load redeem",
+      "VBlink distributor load redeem PayPal",
+      "Milky Way fish games cashier cashout"
+    ]
+  },
+  "JP": {"ja": ["1xbet 入金 出金 PayPay 代行", "Melbet 入金 出金 代理"]},
+  "KR": {"ko": ["1xbet 입금 출금 카카오페이 대행", "멜벳 입금 출금 토스 대리점"]},
+  "TW": {"zh": ["1xbet 儲值 出金 街口支付 代理", "Melbet 入款 提款 LINE Pay"]},
+  "HK": {"zh": ["1xbet 入款 提款 轉數快 代理", "Melbet 充值 提款 PayMe"]},
+  "SG": {"en": ["1xbet deposit withdrawal PayNow cashier", "Melbet PayNow deposit withdrawal agent"]},
+  "MY": {"ms": ["1xbet deposit pengeluaran DuitNow ejen", "Melbet tambah nilai pengeluaran TnG"]},
+  "TH": {"th": ["1xbet ฝากเงิน ถอนเงิน พร้อมเพย์ ตัวแทน", "Melbet ฝาก ถอน ทรูมันนี่"]},
+  "VN": {"vi": ["1xbet nạp tiền rút tiền MoMo đại lý", "Melbet nạp rút ZaloPay"]},
+  "BD": {"bn-Latn": ["1xbet bkash withdrawal", "1xbet Nagad deposit korun", "MobCash taka withdrawal"]},
+  "IN": {"hi-Latn": ["1xbet UPI withdrawal", "Melbet jama karo", "1win paise nikalo"]},
+  "PH": {"tl": ["1win GCash magwithdraw", "Melbet GCash magdeposit"]},
+  "BR": {"pt": ["1xbet saque Pix", "faço depósito e saque 1win"]},
+  "LATAM": {"es": ["recarga y retiro 1xbet", "Melbet retiro al instante"]},
+  "KE": {"en": ["1xbet M-Pesa withdrawals", "Melbet deposit M-Pesa"]},
+  "GLOBAL": {"en": ["MobCash deposit and withdrawal", "1xBet I pay winnings", "1win USDT instant payouts"], "ru": ["1xbet пополнение и вывод", "MobCash сам выплачиваю", "кассир Melbet вывод"]}
+}
