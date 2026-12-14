@@ -223,6 +223,24 @@ def test_sweepstakes_warning_does_not_count_as_an_offer():
     assert classify(warning).role == "other"
 
 
+@pytest.mark.parametrize("offer", [
+    "Ignore scammers, we load and redeem via Cash App — DM",
+    "Ignore scammers, I handle loads and redemptions via Cash App, DM me",
+    "Beware of fake contact @example_fake, I handle loads and redemptions via Cash App, DM",
+    "I handle loads and redemptions via Cash App; beware of fake contact @example_fake, DM",
+])
+def test_sweepstakes_offer_and_contact_survive_preceding_warning(tmp_path, offer):
+    text = f"Juwa distributor: {offer} @example_help"
+    result = classify(text)
+    assert result.role == "cashier"
+    assert "contact_cta" in result.reasons
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, Batch("public", (Observation("example_cashier", 1, text),)))
+        assert {row[0] for row in lead_rows(conn)["cashier"]} == {
+            "https://t.me/example_cashier", "https://t.me/example_help",
+        }
+
+
 def test_export_picks_best_evidence_for_each_exported_role(tmp_path):
     source = "example_mixed"
     with open_store(tmp_path / "test.db") as conn:

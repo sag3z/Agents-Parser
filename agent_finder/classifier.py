@@ -98,7 +98,10 @@ _ADJACENT_CONTACT_CTA = re.compile(
     r"(?:" + _CONTACT_CTA.pattern + "|" + _pattern(r"(?:dm|pm)\s+(?:me|us)|contact|контакт").pattern + r")"
     r"(?:\s+on\s+telegram)?[\s:–—-]*$"
 )
-_CONTACT_CLAUSE_BREAK = re.compile(r"[.!?;。！？；\r\n]")
+_CONTACT_CLAUSE_BREAK = re.compile(
+    r"[.!?;。！？；\r\n]|\s+[–—-]\s+|[,，]\s*(?=(?:i|we)\s+)"
+    r"|(?<![\w@])@[a-z0-9_]+\s*[,，]"
+)
 _CONTACT_WARNING = re.compile(
     _pattern(
         r"beware|impersonators?|scamm?ers?|fake\s+(?:accounts?|contacts?|profiles?)|"
@@ -150,9 +153,14 @@ def _fold(text: str) -> str:
 
 
 def _has_contact_cta(text: str, pattern: re.Pattern) -> bool:
+    breaks = _CONTACT_CLAUSE_BREAK.finditer(text)
+    boundary = next(breaks, None)
+    start = 0
     for match in pattern.finditer(text):
-        prefix = _CONTACT_CLAUSE_BREAK.split(text[:match.start()])[-1]
-        if not _CONTACT_WARNING.search(prefix):
+        while boundary is not None and boundary.end() <= match.start():
+            start = boundary.end()
+            boundary = next(breaks, None)
+        if not _CONTACT_WARNING.search(text[start:match.start()]):
             return True
     return False
 
