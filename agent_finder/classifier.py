@@ -63,6 +63,14 @@ LANGUAGES = {
 LOCAL_DEPOSIT = re.compile(r"入金|儲值|储值|充值|入款|입금|ฝากเงิน|รับฝาก|nạp\s+tiền")
 LOCAL_PAYOUT = re.compile(r"出金|提款|提現|提现|출금|ถอน|rút\s+tiền")
 LOCAL_OFFER = re.compile(r"代行します|代辦|代办|대행합니다|รับฝาก|nhận\s+nạp")
+LOCAL_REFUSAL = re.compile(
+    r"(?:不(?:再|會|会|能|可)?|沒有|没有|無法|无法)\s*"
+    r"(?:(?:提供|接受|處理|处理|辦理|办理)\s*)?(?:代[辦办]|入款|提款|出金|充值|儲值|储值|入金)"
+    r"|(?:入金|出金|代行)[^。！？.!?]{0,16}(?:しません|いたしません|できません|していません|受け付けません|は不可)"
+    r"|(?:입금|출금|대행)[^。！？.!?]{0,16}(?:안\s*(?:합니다|됩니다|받습니다)|하지\s*않|못\s*(?:합|해)|불가)"
+    r"|(?:ไม่(?:รับ|รองรับ|ให้บริการ)?|งด)\s*(?:รับฝาก|ฝาก(?:เงิน)?|ถอน(?:เงิน)?)"
+    r"|(?:không|chưa|ngừng|từ\s+chối)\s+(?:(?:nhận|hỗ\s+trợ|xử\s+lý|cung\s+cấp)\s+)*(?:nạp|rút)\s+tiền"
+)
 LOCAL_CONTACT = re.compile(r"ください|私訊|私信|문의|ทักแชท|nhắn\s+tin")
 LOCAL_RECRUIT = re.compile(r"代理店?募集|招募代理|招代理|대리점\s*모집|รับสมัครตัวแทน|tuyển\s+đại\s+lý")
 
@@ -155,7 +163,8 @@ def classify(text: str) -> Classification:
     reasons = tuple(reason for present, _, reason in signals if present)
     player_offer = own_payout or (payout and ((direct and (deposit or contact)) or (deposit and availability and contact)))
     relevant = bookmaker or sweepstakes_service or (payment and (own_payout or local_offer or has(CASHIER_CONTEXT)))
-    if not has(NEGATIVE_SERVICE) and relevant and player_offer and score >= 6:
+    refused = has(NEGATIVE_SERVICE) or LOCAL_REFUSAL.search(normalized)
+    if not refused and relevant and player_offer and score >= 6:
         return Classification("cashier", score, reasons, geo, language)
     if affiliates:
         return Classification("affiliate", 7, ("affiliate_offer",), geo, language)

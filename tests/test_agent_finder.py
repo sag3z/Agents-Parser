@@ -34,6 +34,21 @@ def test_sweepstakes_guides_are_not_player_offers():
     assert classify("Juwa distributor: DM for loads and redemptions via Cash App.").role == "cashier"
 
 
+@pytest.mark.parametrize("offer, refusal", [
+    ("1xBet儲值與提款，代辦，支援街口支付。", "不代辦"),
+    ("1xBet儲值與提款，代辦，支援街口支付。", "不提供代辦"),
+    ("1xBet儲值與提款，代辦，支援街口支付。", "沒有代辦"),
+    ("1xBetの入金・出金を代行します。PayPay対応。", "出金の代行はしません。"),
+    ("1xBet 입금과 출금 대행합니다. 카카오페이 문의.", "출금 대행하지 않습니다."),
+    ("1xBet รับฝากและถอนผ่านพร้อมเพย์ ทักแชทได้เลย", "ไม่รับฝาก"),
+    ("1xBet nhận nạp tiền và rút tiền qua MoMo.", "Không nhận nạp tiền."),
+])
+def test_local_payment_refusals_are_not_offers(offer, refusal):
+    assert classify(offer).role == "cashier"
+    denied = offer.replace("，代辦，", f"，{refusal}，") if "，代辦，" in offer else f"{offer} {refusal}"
+    assert classify(denied).role == "other"
+
+
 def test_priority_markets_identify_local_service_offers_and_geo_hints():
     rows = [json.loads(line) for line in Path(cli.LABELED).read_text(encoding="utf-8").splitlines()]
     priority_samples = [row for row in rows if "geo" in row]
