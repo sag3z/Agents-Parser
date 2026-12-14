@@ -13,6 +13,11 @@ SWEEPSTAKES_PLATFORM = r"juwa|orion\s+stars|fire\s+kirin|game\s+vault|panda\s+ma
 SWEEPSTAKES_LOAD = r"(?:re)?load(?:s|ing)?"
 SWEEPSTAKES_REDEEM = r"redeem(?:s|ing)?|redemptions?|cash\s*out"
 SWEEPSTAKES_ACTOR = r"distributors?|cashiers?"
+SWEEPSTAKES_OFFER = (
+    r"(?:(?:i|we)\s+(?:(?:can|will)\s+)?"
+    r"|(?:(?:dm|pm)(?:\s+(?:me|us))?|(?:message|contact)\s+(?:me|us))\s+(?:to|for)\s+)"
+    r"(?:" + SWEEPSTAKES_LOAD + "|" + SWEEPSTAKES_REDEEM + r")"
+)
 SWEEPSTAKES_RECRUIT = (
     r"(?:become\s+an?\s+|looking\s+for\s+)(?:(?:" + SWEEPSTAKES_PLATFORM + r")\s+)?"
     r"distributors?|distributors?\s+(?:wanted|needed)"
@@ -67,7 +72,7 @@ def _pattern(rule: str) -> re.Pattern:
 
 
 _PATTERNS = {rule: _pattern(rule) for rule in (
-    SWEEPSTAKES_LOAD, SWEEPSTAKES_REDEEM, SWEEPSTAKES_ACTOR, SWEEPSTAKES_RECRUIT,
+    SWEEPSTAKES_LOAD, SWEEPSTAKES_REDEEM, SWEEPSTAKES_ACTOR, SWEEPSTAKES_OFFER, SWEEPSTAKES_RECRUIT,
     DEPOSIT, PAYOUT, CONTACT, DIRECT_SERVICE, AVAILABILITY, CASHIER_CONTEXT, RECRUIT, AFFILIATE, SELF_PAYOUT,
     NEGATIVE_SERVICE, GENERAL_PAYMENTS, *LANGUAGES.values(),
 )}
@@ -127,7 +132,7 @@ def classify(text: str) -> Classification:
     payment = bool(geo) or has(GENERAL_PAYMENTS)
     if platform and load_redeem and "US" not in geo:
         geo = ("US", *geo)
-    sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and ("US" in geo)
+    sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and "US" in geo and has(SWEEPSTAKES_OFFER)
     deposit = has(DEPOSIT) or bool(LOCAL_DEPOSIT.search(normalized)) or sweepstakes_service
     payout = has(PAYOUT) or bool(LOCAL_PAYOUT.search(normalized)) or sweepstakes_service
     contact = has(CONTACT) or bool(LOCAL_CONTACT.search(normalized))

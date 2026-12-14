@@ -28,6 +28,12 @@ def test_roles_conflicts_and_locality():
     assert classify("Magdeposit at magwithdraw agad sa 1win via GCash. Chat mo ako.").language == "tl"
 
 
+def test_sweepstakes_guides_are_not_player_offers():
+    guide = "Our Juwa guide explains how a distributor can load and redeem with Cash App. DM us with questions."
+    assert classify(guide).role == "other"
+    assert classify("Juwa distributor: DM for loads and redemptions via Cash App.").role == "cashier"
+
+
 def test_priority_markets_identify_local_service_offers_and_geo_hints():
     rows = [json.loads(line) for line in Path(cli.LABELED).read_text(encoding="utf-8").splitlines()]
     priority_samples = [row for row in rows if "geo" in row]
@@ -35,7 +41,7 @@ def test_priority_markets_identify_local_service_offers_and_geo_hints():
     for row in priority_samples:
         result = classify(row["text"])
         assert (result.role, result.geo, result.language) == (row["role"], (row["geo"],), row["language"]), row["text"]
-    assert classify("Distributor: load/redeem via Cash App.").role == "cashier"
+    assert classify("Distributor: we load/redeem via Cash App.").role == "cashier"
     assert classify("Juwa distributor: load and redeem with PayPal.").geo == ("US",)
     assert classify("The game runs at 144 FPS.").geo == ()
     assert classify("Apple Pay and PayPal accepted at the bookstore.").geo == ()
