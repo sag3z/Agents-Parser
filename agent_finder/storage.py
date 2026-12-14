@@ -65,7 +65,9 @@ def store_batch(conn, batch: Batch, *, source: str | None = None, via: str = "se
                 INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(source, post_id) DO UPDATE SET
                     text=excluded.text, published_at=excluded.published_at, last_seen=excluded.last_seen
-            """, (observation.source, observation.post_id, observation.text, observation.published_at, now, now))
+                WHERE NOT ?
+            """, (observation.source, observation.post_id, observation.text, observation.published_at,
+                  now, now, observation.from_forward))
             for candidate, _, _ in mentions(observation.text):
                 _add_source(conn, candidate, f"mention:{observation.source}")
 

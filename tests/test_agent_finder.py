@@ -198,7 +198,7 @@ def test_cli_search_seeds_crawl_and_export(monkeypatch, tmp_path, capsys):
         assert pending(conn, 1) == ["example_source"]
 
 
-def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
+def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel(tmp_path):
     pytest.importorskip("telethon")
     from telethon import errors, functions, types
 
@@ -235,13 +235,22 @@ def test_api_requests_keep_only_public_channels_and_capture_forwarded_channel():
 
     search, crawl = asyncio.run(run())
     assert search.discoveries == ("example_public", "example_forward")
-    forwarded_observation = Observation("example_forward", 9, offer, original_date.isoformat())
+    forwarded_observation = Observation("example_forward", 9, offer, original_date.isoformat(), from_forward=True)
     assert search.observations == (forwarded_observation,)
     assert crawl.discoveries == ("example_forward",)
     assert crawl.observations == (Observation("example_public", 0, "Public bio"), forwarded_observation)
     assert isinstance(calls[0], functions.contacts.SearchRequest)
     assert isinstance(calls[1], functions.messages.SearchGlobalRequest) and calls[1].broadcasts_only
     assert isinstance(calls[3], functions.messages.GetHistoryRequest)
+
+    with open_store(tmp_path / "test.db") as conn:
+        store_batch(conn, search)
+        row = "SELECT text FROM observations WHERE source='example_forward' AND post_id=9"
+        assert conn.execute(row).fetchone() == (offer,)
+        direct = Observation("example_forward", 9, "Edited: the service is closed.", original_date.isoformat())
+        store_batch(conn, Batch("public", (direct,)))
+        store_batch(conn, crawl)
+        assert conn.execute(row).fetchone() == (direct.text,)
 
 
 def test_api_stops_after_flood_wait():

@@ -47,6 +47,7 @@ class Observation:
     post_id: int
     text: str
     published_at: str | None = None
+    from_forward: bool = False
 
 
 @dataclass(frozen=True)
@@ -161,7 +162,7 @@ class TelegramReader:
                 if isinstance(entity, self.types.MessageEntityTextUrl) and username(entity.url) is not None:
                     text += "\n" + entity.url
             published = date.isoformat() if isinstance(date, datetime) else None
-            observations.append(Observation(owner.username.lower(), post_id, text, published))
+            observations.append(Observation(owner.username.lower(), post_id, text, published, message.fwd_from is not None))
         return Batch("public", tuple(observations), tuple(discoveries))
 
     async def search(self, query: str, limit: int) -> Batch:
