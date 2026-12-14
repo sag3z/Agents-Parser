@@ -59,10 +59,13 @@ class Batch:
 
 def _is_challenge(html: str) -> bool:
     for node in _iter_all(_parse_html(html)):
-        if node.tag == "title" and _visible_text(node).casefold() in {
-            "just a moment...", "just a moment…", "captcha", "are you a robot?",
-        }:
-            return True
+        if node.tag == "title":
+            title = _visible_text(node).casefold().rstrip(".…!? ")
+            if title in {
+                "just a moment", "captcha", "are you a robot", "ddos-guard",
+                "attention required! | cloudflare", "just a moment... | cloudflare",
+            }:
+                return True
         if node.tag == "form" and node.attrs.get("id") == "challenge-form":
             return True
         if node.tag == "script" and (node.attrs.get("src") or "").startswith("/cdn-cgi/challenge-platform/"):

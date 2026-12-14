@@ -92,6 +92,9 @@ def test_public_reader_ignores_post_keywords_and_source_local_forbidden():
 @pytest.mark.parametrize("status, body", [
     (429, b""), (403, b'<html><form id="challenge-form"></form></html>'),
     (200, b'<html><head><title>Just a moment...</title></head></html>'),
+    (403, b'<html><head><title>Just a moment</title></head></html>'),
+    (403, b'<html><head><title>DDoS-Guard</title></head></html>'),
+    (503, b'<html><head><title>Attention Required! | Cloudflare</title></head></html>'),
 ])
 def test_public_reader_stops_without_retry(status, body):
     calls = []
