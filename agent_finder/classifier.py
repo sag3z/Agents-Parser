@@ -25,7 +25,9 @@ SWEEPSTAKES_RECRUIT = (
 DEPOSIT = r"deposits?|депозит\w*|пополни\w*|dep[oó]sit\w*|recargas?|recarg[ae]\w*|recarga\w*|recharge|magdeposit|magload|jama|जमा|জমা"
 PAYOUT = r"withdraw\w*|pay\s*out|payouts?|cash\s*out|вывод\w*|вывед\w*|выпла\w*|retir\w*|saqu\w*|sacar|magwithdraw|nikal\w*|নিকাশ\w*|উত্তোলন\w*"
 CONTACT = r"dm|pm|inbox|message\s+(?:me|us)|contact\s+(?:me|us)|escr[ií]beme|manda\s+mensaje|fale\s+comigo|cham[ae]\s+no|пиши\w*|напиши\w*|в\s+личку|i-message|chat\s+mo|sampark|যোগাযোগ"
-DIRECT_SERVICE = r"(?:i|we)\s+(?:accept|take|process|pay|handle)|i\s+can\s+(?:deposit|withdraw)|send\s+(?:me|us)\s+your|сделаю|помогу|принимаю|работаю|fa[cç]o|facemos|pagamos|pago\s+(?:tus|seus)|te\s+pag[oa]\w*|karo|karen|korun|kori"
+FIRST_PERSON_SERVICE = r"(?:i|we)\s+(?:accept|take|process|pay|handle)"
+DIRECT_SERVICE = FIRST_PERSON_SERVICE + r"|i\s+can\s+(?:deposit|withdraw)|send\s+(?:me|us)\s+your|сделаю|помогу|принимаю|работаю|fa[cç]o|facemos|pagamos|pago\s+(?:tus|seus)|te\s+pag[oa]\w*|karo|karen|korun|kori"
+SWEEPSTAKES_HANDLING = FIRST_PERSON_SERVICE + r"\s+(?:" + SWEEPSTAKES_LOAD + "|" + SWEEPSTAKES_REDEEM + r")"
 AVAILABILITY = r"instant|24\s*/\s*7|мгновенн\w*|rápid\w*|al\s+instante|agad|mabilis|turant|দ্রুত"
 CASHIER_CONTEXT = r"cashiers?|cash\s+agents?|bookmakers?|mob\s*cash|кассир\w*|cajeros?|agente\s+de\s+(?:pago|pagamento)"
 RECRUIT = r"become\s+(?:an?\s+|our\s+)?(?:payment\s+|cash\s+)?agent|looking\s+for\s+(?:\w+\s+){0,2}agents?|(?:agents?|cashiers?)\s+(?:wanted|needed)|recruit\w*\s+(?:cashiers?|agents?)|agent\s+(?:program|recruitment|registration)|apply\s+to\s+be\s+an?\s+agent|нуж(?:ен|ны)\s+(?:\w+\s+)?(?:агент\w*|кассир\w*)|ищ\w*\s+(?:\w+\s+)?(?:агент\w*|кассир\w*)|стань\s+агентом|набор\s+агентов|buscamos\s+(?:agentes|cajeros)|(?:s[eé]|convi[eé]rtete\s+en)\s+(?:un\s+)?agente|(?:seja|torne-se)\s+(?:um\s+)?agente|procuramos\s+agentes|agent\s+(?:bano|banen|chahiye|lagbe|niyog)|nag(?:hahanap|re-recruit)\s+ng\s+(?:mga\s+)?agent|maging\s+agent"
@@ -87,6 +89,7 @@ def _pattern(rule: str) -> re.Pattern:
 _CONTACT_CTA = re.compile(r"(?:" + _pattern(CONTACT).pattern + "|" + LOCAL_CONTACT + r")")
 _PATTERNS = {rule: _pattern(rule) for rule in (
     SWEEPSTAKES_LOAD, SWEEPSTAKES_REDEEM, SWEEPSTAKES_ACTOR, SWEEPSTAKES_OFFER, SWEEPSTAKES_RECRUIT,
+    SWEEPSTAKES_HANDLING,
     DEPOSIT, PAYOUT, DIRECT_SERVICE, AVAILABILITY, CASHIER_CONTEXT, RECRUIT, AFFILIATE, SELF_PAYOUT,
     NEGATIVE_SERVICE, GENERAL_PAYMENTS, *LANGUAGES.values(),
 )}
@@ -154,10 +157,11 @@ def classify(text: str) -> Classification:
     payment = bool(geo) or has(GENERAL_PAYMENTS)
     if platform and load_redeem and "US" not in geo:
         geo = ("US", *geo)
-    sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and "US" in geo and has(SWEEPSTAKES_OFFER)
+    contact = bool(_CONTACT_CTA.search(normalized))
+    sweepstakes_offer = has(SWEEPSTAKES_OFFER) or (has(SWEEPSTAKES_HANDLING) and contact)
+    sweepstakes_service = load_redeem and has(SWEEPSTAKES_ACTOR) and "US" in geo and sweepstakes_offer
     deposit = has(DEPOSIT) or bool(LOCAL_DEPOSIT.search(normalized)) or sweepstakes_service
     payout = has(PAYOUT) or bool(LOCAL_PAYOUT.search(normalized)) or sweepstakes_service
-    contact = bool(_CONTACT_CTA.search(normalized))
     local_offer = bool(LOCAL_OFFER.search(normalized))
     direct = has(DIRECT_SERVICE) or local_offer or sweepstakes_service
     availability = has(AVAILABILITY)

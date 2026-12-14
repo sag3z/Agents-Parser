@@ -34,6 +34,12 @@ def test_sweepstakes_guides_are_not_player_offers():
     assert classify("Juwa distributor: DM for loads and redemptions via Cash App.").role == "cashier"
 
 
+def test_sweepstakes_first_person_service_with_contact_is_a_player_offer():
+    offer = "Juwa distributor: I handle loads and redemptions via Cash App."
+    assert classify(f"{offer} DM me.").role == "cashier"
+    assert classify(offer).role == "other"
+
+
 @pytest.mark.parametrize("offer, refusal", [
     ("1xBet儲值與提款，代辦，支援街口支付。", "不代辦"),
     ("1xBet儲值與提款，代辦，支援街口支付。", "不提供代辦"),
